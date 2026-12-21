@@ -25,11 +25,11 @@ https://github.com/mattiasploesch-cpu/mattis-patches
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
+> **[v1.0.0-dev.1](https://github.com/mattiasploesch-cpu/mattis-patches/releases/tag/v1.0.0-dev.1)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**1 patch** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
-#### A list of your patches will automatically be shown here after your first patches release is created.
-
-&nbsp;
-
+| # | App | Patches | Version | Package |
+|---|---|---|---|---|
+| 1 | [**Netflixed**](PATCHES.md#netflixed-atlibmattinetflixed) | 1 | `1.0.0` | [`at.libmatti.netflixed`](https://play.google.com/store/apps/details?id=at.libmatti.netflixed) |
 <!-- PATCHES_END -->
 
 ## 🧩 Example patch
