@@ -16,4 +16,20 @@ object Constants {
             )
         )
     )
+    val COMPATIBILITY_NETFLIX = Compatibility(
+        name = "Netflix",
+        packageName = "com.netflix.mediaclient",
+        apkFileType = ApkFileType.APK,
+        targets = listOf(
+            AppTarget(version = "9.96.1")
+        )
+    )
+    val COMPATIBILITY_TINYAPPS = Compatibility(
+        name = "TINYAPPS",
+        packageName = "com.ragingtools.airapps",
+        apkFileType = ApkFileType.APK,
+        targets = listOf(
+            AppTarget(version = "1.101adt")
+        )
+    )
 }
