@@ -9,7 +9,7 @@ private const val EXTENSION_CLASS = "Lcom/ragingtools/airapps/libmatti/TinyAppsE
 @Suppress("unused")
 val isProUserPatch = patch(name = "Enable Pro", description = "Enables the Pro plan for the user", default = true) {
     compatibleWith(COMPATIBILITY_TINYAPPS)
-    extendWith("extensions/tiny_apps/enable_pro.mpe")
+    // extendWith("extensions/tiny_apps/enable_pro.mpe")
     execute {
         PreferencesIsProUserFingerprint.method.returnEarly(true);
     }
