@@ -32,4 +32,12 @@ object Constants {
             AppTarget(version = "1.101adt")
         )
     )
+    val COMPATIBILITY_MINESWEEPER = Compatibility(
+        name = "MINESWEEPER",
+        packageName = "Draziw.Button.Mines",
+        apkFileType = ApkFileType.APK,
+        targets = listOf(
+            AppTarget(version = "2.2.4")
+        )
+    )
 }
