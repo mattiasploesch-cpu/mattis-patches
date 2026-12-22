@@ -9,6 +9,33 @@
       "category": null,
       "compatiblePackages": [
         {
+          "packageName": "Draziw.Button.Mines",
+          "name": "MINESWEEPER",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": null,
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "2.2.4",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Enable Pro",
+      "description": "Enables the Pro plan for the user",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
           "packageName": "com.ragingtools.airapps",
           "name": "TINYAPPS",
           "description": null,
