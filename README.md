@@ -21,8 +21,8 @@ Add the patch bundle from the latest release as a source URL in Morphe Manager:
 - Pre-releases (`dev`): https://github.com/mattiasploesch-cpu/mattis-patches/releases/download/<tag>/patches-bundle.json (e.g. tag `v1.0.5-dev.1`)
 
 `patches-bundle.json` and `patches-list.json` are attached to every release.
-The files in this repo (`patches-bundle.json`, `patches-list.json`) are no longer
-updated and only exist for backward compatibility.
+The workflow also commits both files to `main`/`dev`, so the repo URL works in
+Morphe Manager too.
 
 ## 🩹 Patches list
 
@@ -77,8 +77,10 @@ for more examples.
 - Make changes on the `dev` branch and use semantic commit messages
   (`feat:`, `fix:`, `chore:`).
 - `release.yml` creates prereleases from `dev` and stable releases from `main`.
-- Releases do not commit generated files to the branches. `patches-bundle.json`,
-  `patches-list.json` and the `.mpp` are published as release assets only.
+- Releases publish `patches-bundle.json`, `patches-list.json` and the `.mpp`
+  as release assets. The workflow also commits `patches-bundle.json` and
+  `patches-list.json` back to the branch (`main`/`dev`) so the repo URL in
+  Morphe Manager stays current.
 - Do not edit generated files (`patches-list.json`, `patches-bundle.json`,
   `PATCHES.md`, `CHANGELOG.md`) by hand.
 
