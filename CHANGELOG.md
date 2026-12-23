@@ -1,3 +1,7 @@
+## v1.0.9-dev.1 (2026-12-23)
+
+**Full Changelog**: https://github.com/mattiasploesch-cpu/mattis-patches/compare/v1.0.7-dev.1...v1.0.9-dev.1
+
 ## v1.0.7-dev.1 (2026-12-23)
 
 **Full Changelog**: https://github.com/mattiasploesch-cpu/mattis-patches/compare/v1.0.5...v1.0.7-dev.1
