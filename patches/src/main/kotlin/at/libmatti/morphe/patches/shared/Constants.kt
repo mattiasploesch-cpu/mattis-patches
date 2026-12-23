@@ -40,4 +40,20 @@ object Constants {
             AppTarget(version = "2.2.4")
         )
     )
+    val COMPATIBILITY_CUSTOMANIMATOR = Compatibility(
+        name = "CUSTOMANIMATOR",
+        packageName = "com.arslan.customanimator",
+        apkFileType = ApkFileType.APK,
+        targets = listOf(
+            AppTarget(version = "4.5")
+        )
+    )
+    val COMPATIBILITY_CITIES = Compatibility(
+        name = "CITIES",
+        packageName = "com.citiesapps.cities",
+        apkFileType = ApkFileType.APK,
+        targets = listOf(
+            AppTarget(version = "2.25.0")
+        )
+    )
 }
