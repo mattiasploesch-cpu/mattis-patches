@@ -15,12 +15,14 @@ The example patch replaces the label shown by Netflixed with
 
 ### How to use these patches
 
-Click the button below, or manually add this repo URL to Morphe Manager:
-https://github.com/mattiasploesch-cpu/mattis-patches
+Add the patch bundle from the latest release as a source URL in Morphe Manager:
 
-<a href="https://morphe.software/add-source?github=mattiasploesch-cpu/mattis-patches">
-  <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
-</a>
+- Stable releases: https://github.com/mattiasploesch-cpu/mattis-patches/releases/latest/download/patches-bundle.json
+- Pre-releases (`dev`): https://github.com/mattiasploesch-cpu/mattis-patches/releases/download/<tag>/patches-bundle.json (e.g. tag `v1.0.5-dev.1`)
+
+`patches-bundle.json` and `patches-list.json` are attached to every release.
+The files in this repo (`patches-bundle.json`, `patches-list.json`) are no longer
+updated and only exist for backward compatibility.
 
 ## 🩹 Patches list
 
@@ -75,6 +77,8 @@ for more examples.
 - Make changes on the `dev` branch and use semantic commit messages
   (`feat:`, `fix:`, `chore:`).
 - `release.yml` creates prereleases from `dev` and stable releases from `main`.
+- Releases do not commit generated files to the branches. `patches-bundle.json`,
+  `patches-list.json` and the `.mpp` are published as release assets only.
 - Do not edit generated files (`patches-list.json`, `patches-bundle.json`,
   `PATCHES.md`, `CHANGELOG.md`) by hand.
 
