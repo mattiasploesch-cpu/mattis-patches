@@ -77,6 +77,7 @@ import app.morphe.patcher.patch.deleteResource
 import app.morphe.patcher.patch.listApkEntries
 import app.morphe.patcher.patch.mutableClassDefByOrNull
 import app.morphe.patcher.patch.resourceFile
+import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -1288,7 +1289,7 @@ fun addGmsCorePatch(
     successCode: Int = 0,
     patchAvailability: Boolean = true,
     availabilityRequired: Boolean = false,
-    signatureFingerprints: List<Fingerprint> = emptyList(),
+    signatureFingerprints: List<Fingerprint> = gmsSignatureFingerprints,
     patchSignatureChecks: Boolean = true,
     signatureRequired: Boolean = false,
     signatureValue: Boolean = true,
@@ -1869,6 +1870,248 @@ fun replaceGmsIntentActions(
         fingerprint,
     )
 
+/** Generischer Call-Fingerprint: findet App-Methoden, die die GMS-/Google-API aufrufen. */
+fun gmsCallFingerprint(
+    className: String,
+    methodName: String,
+    returnType: String? = null,
+): Fingerprint = Fingerprint(
+    filters = listOf(methodCall(definingClass = toType(className), name = methodName)),
+    returnType = returnType?.let(::toType),
+)
+
+val gmsStartFingerprints: List<Fingerprint> = listOf(
+    fingerprintByName("android.app.Application", "onCreate", emptyList()),
+    fingerprintByName("android.app.Application", "attachBaseContext", listOf("android.content.Context")),
+)
+val gmsSignatureFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.common.internal.SignatureVerifier", "verify", "Z"),
+    gmsCallFingerprint("com.google.android.gms.common.internal.SignatureVerifier", "verifySignatureMatches", "Z"),
+    gmsCallFingerprint("com.google.android.gms.common.GoogleSignatureVerifier", "isGoogleSigned", "Z"),
+)
+val gmsPackageCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.common.GooglePlayServicesUtil", "isGooglePlayServicesAvailable", "Z"),
+    gmsCallFingerprint("com.google.android.gms.common.GoogleApiAvailability", "isGooglePlayServicesAvailable", "Z"),
+)
+val gmsVersionCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCorePlayServicesUtilFingerprint,
+    gmsCoreApiAvailabilityFingerprint,
+    gmsCoreUtilLightFingerprint,
+)
+val gmsAccountCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignIn", "getLastSignedInAccount", "Z"),
+    gmsCallFingerprint("com.google.android.gms.common.AccountUtils", "accountExists", "Z"),
+)
+val gmsTokenCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.auth.GoogleAuthUtil", "getToken", "Z"),
+    gmsCallFingerprint("com.google.android.gms.auth.GoogleAuthUtil", "getAccount", "Z"),
+)
+val gmsLoginCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignIn", "getLastSignedInAccount", "Z"),
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignIn", "hasPermissions", "Z"),
+)
+val gmsSafetyNetFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.safetynet.SafetyNetClient", "isAvailable", "Z"),
+    gmsCallFingerprint("com.google.android.gms.safetynet.SafetyNet", "getClient", "Z"),
+)
+val gmsPlayIntegrityFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.play.core.integrity.IntegrityManager", "requestIntegrityToken", "Z"),
+    gmsCallFingerprint("com.google.android.play.core.integrity.IntegrityTokenResponse", "token", "Z"),
+)
+val gmsLocationCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.location.LocationServices", "isAvailable", "Z"),
+    gmsCallFingerprint("com.google.android.gms.location.LocationServices", "getFusedLocationProviderClient", "Z"),
+)
+val gmsBillingCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.android.billingclient.api.BillingClient", "isReady", "Z"),
+    gmsCallFingerprint("com.android.billingclient.api.BillingClient", "queryPurchasesAsync", "Z"),
+)
+val gmsAuthCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignIn", "getLastSignedInAccount", "Z"),
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignInOptions", "getDefaultInstance", "Z"),
+)
+val gmsFirebaseCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.FirebaseApp", "isInitialized", "Z"),
+    gmsCallFingerprint("com.google.firebase.FirebaseApp", "initializeApp", "Z"),
+)
+val gmsAdsCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.ads.MobileAds", "initialize", "Z"),
+    gmsCallFingerprint("com.google.android.gms.ads.AdView", "isLoaded", "Z"),
+)
+val gmsAnalyticsCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.analytics.FirebaseAnalytics", "getInstance", "Z"),
+    gmsCallFingerprint("com.google.firebase.analytics.FirebaseAnalytics", "logEvent", "Z"),
+)
+val gmsCrashlyticsCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.crashlytics.FirebaseCrashlytics", "isCrashlyticsCollectionEnabled", "Z"),
+    gmsCallFingerprint("com.google.firebase.crashlytics.FirebaseCrashlytics", "recordException", "Z"),
+)
+val gmsMapsCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.maps.GoogleMap", "isMyLocationEnabled", "Z"),
+    gmsCallFingerprint("com.google.android.gms.maps.SupportMapFragment", "getMapAsync", "Z"),
+)
+val gmsMessagingCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.messaging.FirebaseMessaging", "isAutoInitEnabled", "Z"),
+    gmsCallFingerprint("com.google.firebase.messaging.FirebaseMessaging", "getToken", "Z"),
+)
+val gmsPlayStoreCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.common.GooglePlayServicesUtil", "isGooglePlayStoreInstalled", "Z"),
+    gmsCallFingerprint("com.google.android.gms.common.GoogleApiAvailability", "isGooglePlayServicesAvailable", "Z"),
+)
+val gmsUpdateCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.play.core.appupdate.AppUpdateManager", "isUpdateAvailable", "Z"),
+    gmsCallFingerprint("com.google.android.play.core.appupdate.AppUpdateManager", "requestUpdateFlow", "Z"),
+)
+val gmsReviewCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.play.core.review.ReviewManager", "requestReviewFlow", "Z"),
+    gmsCallFingerprint("com.google.android.play.core.review.ReviewManager", "launchReviewFlow", "Z"),
+)
+val gmsLicenseCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.vending.licensing.LicenseChecker", "checkAccess"),
+    gmsCallFingerprint("com.google.android.vending.licensing.LicenseChecker", "checkAccess", "I"),
+)
+val gmsGoogleLoginFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignInClient", "getSignInIntent"),
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignInClient", "silentSignIn"),
+    gmsCallFingerprint("com.google.android.gms.auth.GoogleAuthUtil", "getToken"),
+)
+val gmsGoogleAccountCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignIn", "getLastSignedInAccount", "Z"),
+    gmsCallFingerprint("android.accounts.AccountManager", "getAccountsByType", "Z"),
+)
+val gmsGoogleDependencyCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.common.GoogleApiAvailability", "isGooglePlayServicesAvailable", "Z"),
+    gmsCallFingerprint("com.google.android.gms.common.GooglePlayServicesUtil", "isGooglePlayServicesAvailable", "Z"),
+)
+val gmsRemoveGoogleSignInFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignInClient", "getSignInIntent"),
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignInClient", "silentSignIn"),
+    gmsCallFingerprint("com.google.android.gms.auth.GoogleAuthUtil", "getToken"),
+)
+val gmsRemoveGoogleAccountPickerFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.common.AccountPicker", "newChooseAccountIntent"),
+    gmsCallFingerprint("com.google.android.gms.auth.api.signin.GoogleSignInClient", "getSignInIntent"),
+)
+val gmsRemovePlayServicesDialogFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.common.GooglePlayServicesUtil", "getErrorDialog"),
+    gmsCallFingerprint("com.google.android.gms.common.GooglePlayServicesUtil", "showErrorDialog"),
+    gmsCallFingerprint("com.google.android.gms.common.GoogleApiAvailability", "getErrorDialog"),
+)
+val gmsRemovePlayIntegrityFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.play.core.integrity.IntegrityManager", "requestIntegrityToken"),
+)
+val gmsRemoveRecaptchaFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.safetynet.SafetyNetClient", "verifyWithRecaptcha"),
+    gmsCallFingerprint("com.google.android.gms.safetynet.SafetyNet", "verify"),
+)
+val gmsRemoveAdsFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.ads.MobileAds", "initialize"),
+    gmsCallFingerprint("com.google.android.gms.ads.AdView", "loadAd"),
+    gmsCallFingerprint("com.google.android.gms.ads.AdRequest\$Builder", "build"),
+)
+val gmsRemoveAnalyticsFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.analytics.FirebaseAnalytics", "logEvent"),
+    gmsCallFingerprint("com.google.firebase.analytics.FirebaseAnalytics", "setAnalyticsCollectionEnabled"),
+)
+val gmsRemoveCrashlyticsFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.crashlytics.FirebaseCrashlytics", "recordException"),
+    gmsCallFingerprint("com.google.firebase.crashlytics.FirebaseCrashlytics", "log"),
+)
+val gmsRemoveFirebaseInitFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.FirebaseApp", "initializeApp"),
+    gmsCallFingerprint("com.google.firebase.FirebaseApp", "getInstance"),
+)
+val gmsRemoveGcmFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.messaging.FirebaseMessaging", "getToken"),
+    gmsCallFingerprint("com.google.firebase.messaging.FirebaseMessaging", "subscribeToTopic"),
+    gmsCallFingerprint("com.google.android.gms.gcm.GoogleCloudMessaging", "register"),
+)
+val gmsRemoveBillingFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.android.billingclient.api.BillingClient", "queryPurchasesAsync"),
+    gmsCallFingerprint("com.android.billingclient.api.BillingClient", "launchBillingFlow"),
+)
+val gmsRemoveLicenseFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.vending.licensing.LicenseChecker", "checkAccess"),
+)
+val gmsRemoveInstallReferrerFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.android.installreferrer.api.InstallReferrerClient", "startConnection"),
+    gmsCallFingerprint("com.android.installreferrer.api.InstallReferrerClient", "getInstallReferrer"),
+)
+val gmsRemoveUpdateCheckFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.play.core.appupdate.AppUpdateManager", "requestUpdateFlow"),
+    gmsCallFingerprint("com.google.android.play.core.appupdate.AppUpdateManager", "startUpdateFlowForResult"),
+)
+val gmsRemoveInAppReviewFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.play.core.review.ReviewManager", "requestReviewFlow"),
+    gmsCallFingerprint("com.google.android.play.core.review.ReviewManager", "launchReviewFlow"),
+)
+val gmsRemoveRatingPromptFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.play.core.review.ReviewManager", "launchReviewFlow"),
+    gmsCallFingerprint("android.content.Intent", "ACTION_VIEW"),
+)
+val gmsRemoveMapsRequirementFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.maps.SupportMapFragment", "getMapAsync"),
+    gmsCallFingerprint("com.google.android.gms.maps.MapFragment", "getMapAsync"),
+)
+val gmsRemoveDriveRequirementFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.drive.Drive", "getDriveClient"),
+    gmsCallFingerprint("com.google.android.gms.drive.DriveClient", "newOpenFileActivityIntentSender"),
+)
+val gmsRemoveCastRequirementFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.cast.framework.CastContext", "getInstance"),
+    gmsCallFingerprint("com.google.android.gms.cast.framework.CastButtonIntent", "createIntent"),
+)
+val gmsRemoveNearbyRequirementFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.nearby.Nearby", "getConnectionsClient"),
+    gmsCallFingerprint("com.google.android.gms.nearby.connection.ConnectionsClient", "startAdvertising"),
+)
+val gmsRemoveWearRequirementFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.gms.wearable.Wearable", "getDataClient"),
+    gmsCallFingerprint("com.google.android.gms.wearable.Wearable", "getMessageClient"),
+)
+val gmsRemoveConsentRequirementFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.android.ump.ConsentInformation", "canRequestAds"),
+    gmsCallFingerprint("com.google.android.ump.UserMessagingPlatform", "loadAndShowConsentFormIfRequired"),
+)
+val gmsRemoveRemoteConfigFingerprints: List<Fingerprint> = listOf(
+    gmsCallFingerprint("com.google.firebase.remoteconfig.FirebaseRemoteConfig", "fetchAndActivate"),
+    gmsCallFingerprint("com.google.firebase.remoteconfig.FirebaseRemoteConfig", "getString"),
+)
+
+
+/** Liest die Application-Klasse aus dem Manifest und liefert Start-Fingerprints dafür. */
+fun gmsManifestApplicationStartFingerprints(): List<Fingerprint> {
+    val result = mutableListOf<Fingerprint>()
+    try {
+        resourceXml("AndroidManifest.xml").use { xml ->
+            val root = xml.root
+            val packageName = root.attribute("package") ?: ""
+            val application = root.children("application").firstOrNull() ?: return@use
+            val name = application.attribute("android:name") ?: return@use
+            val fullName = when {
+                name.startsWith(".") -> packageName + name
+                !name.contains('.') -> "$packageName.$name"
+                else -> name
+            }
+            val dexType = "L" + fullName.replace('.', '/') + ";"
+            result += Fingerprint(
+                definingClass = dexType,
+                name = "onCreate",
+                returnType = "V",
+                parameters = emptyList(),
+            )
+            result += Fingerprint(
+                definingClass = dexType,
+                name = "attachBaseContext",
+                returnType = "V",
+                parameters = listOf("Landroid/content/Context;"),
+            )
+        }
+    } catch (_: Throwable) {
+    }
+    return result
+}
+
 /**
  * Argument-Factory fuer [enableGmscorePatch]. Alle Werte werden hier gesetzt,
  * der Patch selbst nimmt nur noch [bundle] und [args].
@@ -1893,43 +2136,43 @@ open class GmsCoreArgs(
     val propertiesAsset: String = GMSCORE_PROPERTIES_ASSET,
     val extraAssets: Map<String, ByteArray> = emptyMap(),
     val extendExtension: Boolean = true,
-    val startFingerprints: List<Fingerprint> = emptyList(),
+    val startFingerprints: List<Fingerprint> = gmsStartFingerprints,
     val startRequired: Boolean = false,
     val availabilityFingerprints: List<Fingerprint> = gmsCoreAvailabilityFingerprints,
     val successCode: Int = 0,
     val patchAvailability: Boolean = true,
     val availabilityRequired: Boolean = false,
-    val signatureFingerprints: List<Fingerprint> = emptyList(),
+    val signatureFingerprints: List<Fingerprint> = gmsSignatureFingerprints,
     val patchSignatureChecks: Boolean = true,
     val signatureValue: Boolean = true,
     val signatureRequired: Boolean = false,
-    val packageCheckFingerprints: List<Fingerprint> = emptyList(),
-    val versionCheckFingerprints: List<Fingerprint> = emptyList(),
-    val accountCheckFingerprints: List<Fingerprint> = emptyList(),
-    val tokenCheckFingerprints: List<Fingerprint> = emptyList(),
-    val loginCheckFingerprints: List<Fingerprint> = emptyList(),
-    val safetyNetFingerprints: List<Fingerprint> = emptyList(),
-    val playIntegrityFingerprints: List<Fingerprint> = emptyList(),
-    val locationCheckFingerprints: List<Fingerprint> = emptyList(),
-    val billingCheckFingerprints: List<Fingerprint> = emptyList(),
-    val authCheckFingerprints: List<Fingerprint> = emptyList(),
-    val firebaseCheckFingerprints: List<Fingerprint> = emptyList(),
-    val adsCheckFingerprints: List<Fingerprint> = emptyList(),
-    val analyticsCheckFingerprints: List<Fingerprint> = emptyList(),
-    val crashlyticsCheckFingerprints: List<Fingerprint> = emptyList(),
-    val mapsCheckFingerprints: List<Fingerprint> = emptyList(),
-    val messagingCheckFingerprints: List<Fingerprint> = emptyList(),
-    val playStoreCheckFingerprints: List<Fingerprint> = emptyList(),
-    val updateCheckFingerprints: List<Fingerprint> = emptyList(),
-    val reviewCheckFingerprints: List<Fingerprint> = emptyList(),
-    val licenseCheckFingerprints: List<Fingerprint> = emptyList(),
+    val packageCheckFingerprints: List<Fingerprint> = gmsPackageCheckFingerprints,
+    val versionCheckFingerprints: List<Fingerprint> = gmsVersionCheckFingerprints,
+    val accountCheckFingerprints: List<Fingerprint> = gmsAccountCheckFingerprints,
+    val tokenCheckFingerprints: List<Fingerprint> = gmsTokenCheckFingerprints,
+    val loginCheckFingerprints: List<Fingerprint> = gmsLoginCheckFingerprints,
+    val safetyNetFingerprints: List<Fingerprint> = gmsSafetyNetFingerprints,
+    val playIntegrityFingerprints: List<Fingerprint> = gmsPlayIntegrityFingerprints,
+    val locationCheckFingerprints: List<Fingerprint> = gmsLocationCheckFingerprints,
+    val billingCheckFingerprints: List<Fingerprint> = gmsBillingCheckFingerprints,
+    val authCheckFingerprints: List<Fingerprint> = gmsAuthCheckFingerprints,
+    val firebaseCheckFingerprints: List<Fingerprint> = gmsFirebaseCheckFingerprints,
+    val adsCheckFingerprints: List<Fingerprint> = gmsAdsCheckFingerprints,
+    val analyticsCheckFingerprints: List<Fingerprint> = gmsAnalyticsCheckFingerprints,
+    val crashlyticsCheckFingerprints: List<Fingerprint> = gmsCrashlyticsCheckFingerprints,
+    val mapsCheckFingerprints: List<Fingerprint> = gmsMapsCheckFingerprints,
+    val messagingCheckFingerprints: List<Fingerprint> = gmsMessagingCheckFingerprints,
+    val playStoreCheckFingerprints: List<Fingerprint> = gmsPlayStoreCheckFingerprints,
+    val updateCheckFingerprints: List<Fingerprint> = gmsUpdateCheckFingerprints,
+    val reviewCheckFingerprints: List<Fingerprint> = gmsReviewCheckFingerprints,
+    val licenseCheckFingerprints: List<Fingerprint> = gmsLicenseCheckFingerprints,
     val checksRequired: Boolean = false,
-    val googleLoginFingerprints: List<Fingerprint> = emptyList(),
+    val googleLoginFingerprints: List<Fingerprint> = gmsGoogleLoginFingerprints,
     val googleLoginAction: String = "remove",
     val googleLoginJavaClass: String = GMS_CORE_JAVA,
     val googleLoginJavaMethod: String = "loginWithGms",
-    val googleAccountCheckFingerprints: List<Fingerprint> = emptyList(),
-    val googleDependencyCheckFingerprints: List<Fingerprint> = emptyList(),
+    val googleAccountCheckFingerprints: List<Fingerprint> = gmsGoogleAccountCheckFingerprints,
+    val googleDependencyCheckFingerprints: List<Fingerprint> = gmsGoogleDependencyCheckFingerprints,
     val replaceOldPackage: String = "com.google.android.gms",
     val replaceNewPackage: String = GMSCORE_PACKAGE,
     val replacePackagesInCode: Boolean = false,
@@ -1945,29 +2188,29 @@ open class GmsCoreArgs(
     val marketUrlBase: String = "https://play.google.com/store/apps/details?id=",
     val replaceIntentActions: Boolean = false,
     val intentActionFingerprint: Fingerprint? = null,
-    val removeGoogleSignInFingerprints: List<Fingerprint> = emptyList(),
-    val removeGoogleAccountPickerFingerprints: List<Fingerprint> = emptyList(),
-    val removePlayServicesDialogFingerprints: List<Fingerprint> = emptyList(),
-    val removePlayIntegrityFingerprints: List<Fingerprint> = emptyList(),
-    val removeRecaptchaFingerprints: List<Fingerprint> = emptyList(),
-    val removeAdsFingerprints: List<Fingerprint> = emptyList(),
-    val removeAnalyticsFingerprints: List<Fingerprint> = emptyList(),
-    val removeCrashlyticsFingerprints: List<Fingerprint> = emptyList(),
-    val removeFirebaseInitFingerprints: List<Fingerprint> = emptyList(),
-    val removeGcmFingerprints: List<Fingerprint> = emptyList(),
-    val removeBillingFingerprints: List<Fingerprint> = emptyList(),
-    val removeLicenseFingerprints: List<Fingerprint> = emptyList(),
-    val removeInstallReferrerFingerprints: List<Fingerprint> = emptyList(),
-    val removeUpdateCheckFingerprints: List<Fingerprint> = emptyList(),
-    val removeInAppReviewFingerprints: List<Fingerprint> = emptyList(),
-    val removeRatingPromptFingerprints: List<Fingerprint> = emptyList(),
-    val removeMapsRequirementFingerprints: List<Fingerprint> = emptyList(),
-    val removeDriveRequirementFingerprints: List<Fingerprint> = emptyList(),
-    val removeCastRequirementFingerprints: List<Fingerprint> = emptyList(),
-    val removeNearbyRequirementFingerprints: List<Fingerprint> = emptyList(),
-    val removeWearRequirementFingerprints: List<Fingerprint> = emptyList(),
-    val removeConsentRequirementFingerprints: List<Fingerprint> = emptyList(),
-    val removeRemoteConfigFingerprints: List<Fingerprint> = emptyList(),
+    val removeGoogleSignInFingerprints: List<Fingerprint> = gmsRemoveGoogleSignInFingerprints,
+    val removeGoogleAccountPickerFingerprints: List<Fingerprint> = gmsRemoveGoogleAccountPickerFingerprints,
+    val removePlayServicesDialogFingerprints: List<Fingerprint> = gmsRemovePlayServicesDialogFingerprints,
+    val removePlayIntegrityFingerprints: List<Fingerprint> = gmsRemovePlayIntegrityFingerprints,
+    val removeRecaptchaFingerprints: List<Fingerprint> = gmsRemoveRecaptchaFingerprints,
+    val removeAdsFingerprints: List<Fingerprint> = gmsRemoveAdsFingerprints,
+    val removeAnalyticsFingerprints: List<Fingerprint> = gmsRemoveAnalyticsFingerprints,
+    val removeCrashlyticsFingerprints: List<Fingerprint> = gmsRemoveCrashlyticsFingerprints,
+    val removeFirebaseInitFingerprints: List<Fingerprint> = gmsRemoveFirebaseInitFingerprints,
+    val removeGcmFingerprints: List<Fingerprint> = gmsRemoveGcmFingerprints,
+    val removeBillingFingerprints: List<Fingerprint> = gmsRemoveBillingFingerprints,
+    val removeLicenseFingerprints: List<Fingerprint> = gmsRemoveLicenseFingerprints,
+    val removeInstallReferrerFingerprints: List<Fingerprint> = gmsRemoveInstallReferrerFingerprints,
+    val removeUpdateCheckFingerprints: List<Fingerprint> = gmsRemoveUpdateCheckFingerprints,
+    val removeInAppReviewFingerprints: List<Fingerprint> = gmsRemoveInAppReviewFingerprints,
+    val removeRatingPromptFingerprints: List<Fingerprint> = gmsRemoveRatingPromptFingerprints,
+    val removeMapsRequirementFingerprints: List<Fingerprint> = gmsRemoveMapsRequirementFingerprints,
+    val removeDriveRequirementFingerprints: List<Fingerprint> = gmsRemoveDriveRequirementFingerprints,
+    val removeCastRequirementFingerprints: List<Fingerprint> = gmsRemoveCastRequirementFingerprints,
+    val removeNearbyRequirementFingerprints: List<Fingerprint> = gmsRemoveNearbyRequirementFingerprints,
+    val removeWearRequirementFingerprints: List<Fingerprint> = gmsRemoveWearRequirementFingerprints,
+    val removeConsentRequirementFingerprints: List<Fingerprint> = gmsRemoveConsentRequirementFingerprints,
+    val removeRemoteConfigFingerprints: List<Fingerprint> = gmsRemoveRemoteConfigFingerprints,
     val removalRequired: Boolean = false,
     val pairip: Boolean = false,
     val pairipFieldTableName: String = "",
@@ -2168,43 +2411,43 @@ class GmsCoreArgsFactory : GmsCoreArgs() {
         propertiesAsset: String = GMSCORE_PROPERTIES_ASSET,
         extraAssets: Map<String, ByteArray> = emptyMap(),
         extendExtension: Boolean = true,
-        startFingerprints: List<Fingerprint> = emptyList(),
+        startFingerprints: List<Fingerprint> = gmsStartFingerprints,
         startRequired: Boolean = false,
         availabilityFingerprints: List<Fingerprint> = gmsCoreAvailabilityFingerprints,
         successCode: Int = 0,
         patchAvailability: Boolean = true,
         availabilityRequired: Boolean = false,
-        signatureFingerprints: List<Fingerprint> = emptyList(),
+        signatureFingerprints: List<Fingerprint> = gmsSignatureFingerprints,
         patchSignatureChecks: Boolean = true,
         signatureValue: Boolean = true,
         signatureRequired: Boolean = false,
-        packageCheckFingerprints: List<Fingerprint> = emptyList(),
-        versionCheckFingerprints: List<Fingerprint> = emptyList(),
-        accountCheckFingerprints: List<Fingerprint> = emptyList(),
-        tokenCheckFingerprints: List<Fingerprint> = emptyList(),
-        loginCheckFingerprints: List<Fingerprint> = emptyList(),
-        safetyNetFingerprints: List<Fingerprint> = emptyList(),
-        playIntegrityFingerprints: List<Fingerprint> = emptyList(),
-        locationCheckFingerprints: List<Fingerprint> = emptyList(),
-        billingCheckFingerprints: List<Fingerprint> = emptyList(),
-        authCheckFingerprints: List<Fingerprint> = emptyList(),
-        firebaseCheckFingerprints: List<Fingerprint> = emptyList(),
-        adsCheckFingerprints: List<Fingerprint> = emptyList(),
-        analyticsCheckFingerprints: List<Fingerprint> = emptyList(),
-        crashlyticsCheckFingerprints: List<Fingerprint> = emptyList(),
-        mapsCheckFingerprints: List<Fingerprint> = emptyList(),
-        messagingCheckFingerprints: List<Fingerprint> = emptyList(),
-        playStoreCheckFingerprints: List<Fingerprint> = emptyList(),
-        updateCheckFingerprints: List<Fingerprint> = emptyList(),
-        reviewCheckFingerprints: List<Fingerprint> = emptyList(),
-        licenseCheckFingerprints: List<Fingerprint> = emptyList(),
+        packageCheckFingerprints: List<Fingerprint> = gmsPackageCheckFingerprints,
+        versionCheckFingerprints: List<Fingerprint> = gmsVersionCheckFingerprints,
+        accountCheckFingerprints: List<Fingerprint> = gmsAccountCheckFingerprints,
+        tokenCheckFingerprints: List<Fingerprint> = gmsTokenCheckFingerprints,
+        loginCheckFingerprints: List<Fingerprint> = gmsLoginCheckFingerprints,
+        safetyNetFingerprints: List<Fingerprint> = gmsSafetyNetFingerprints,
+        playIntegrityFingerprints: List<Fingerprint> = gmsPlayIntegrityFingerprints,
+        locationCheckFingerprints: List<Fingerprint> = gmsLocationCheckFingerprints,
+        billingCheckFingerprints: List<Fingerprint> = gmsBillingCheckFingerprints,
+        authCheckFingerprints: List<Fingerprint> = gmsAuthCheckFingerprints,
+        firebaseCheckFingerprints: List<Fingerprint> = gmsFirebaseCheckFingerprints,
+        adsCheckFingerprints: List<Fingerprint> = gmsAdsCheckFingerprints,
+        analyticsCheckFingerprints: List<Fingerprint> = gmsAnalyticsCheckFingerprints,
+        crashlyticsCheckFingerprints: List<Fingerprint> = gmsCrashlyticsCheckFingerprints,
+        mapsCheckFingerprints: List<Fingerprint> = gmsMapsCheckFingerprints,
+        messagingCheckFingerprints: List<Fingerprint> = gmsMessagingCheckFingerprints,
+        playStoreCheckFingerprints: List<Fingerprint> = gmsPlayStoreCheckFingerprints,
+        updateCheckFingerprints: List<Fingerprint> = gmsUpdateCheckFingerprints,
+        reviewCheckFingerprints: List<Fingerprint> = gmsReviewCheckFingerprints,
+        licenseCheckFingerprints: List<Fingerprint> = gmsLicenseCheckFingerprints,
         checksRequired: Boolean = false,
-        googleLoginFingerprints: List<Fingerprint> = emptyList(),
+        googleLoginFingerprints: List<Fingerprint> = gmsGoogleLoginFingerprints,
         googleLoginAction: String = "remove",
         googleLoginJavaClass: String = GMS_CORE_JAVA,
         googleLoginJavaMethod: String = "loginWithGms",
-        googleAccountCheckFingerprints: List<Fingerprint> = emptyList(),
-        googleDependencyCheckFingerprints: List<Fingerprint> = emptyList(),
+        googleAccountCheckFingerprints: List<Fingerprint> = gmsGoogleAccountCheckFingerprints,
+        googleDependencyCheckFingerprints: List<Fingerprint> = gmsGoogleDependencyCheckFingerprints,
         replaceOldPackage: String = "com.google.android.gms",
         replaceNewPackage: String = GMSCORE_PACKAGE,
         replacePackagesInCode: Boolean = false,
@@ -2220,29 +2463,29 @@ class GmsCoreArgsFactory : GmsCoreArgs() {
         marketUrlBase: String = "https://play.google.com/store/apps/details?id=",
         replaceIntentActions: Boolean = false,
         intentActionFingerprint: Fingerprint? = null,
-        removeGoogleSignInFingerprints: List<Fingerprint> = emptyList(),
-        removeGoogleAccountPickerFingerprints: List<Fingerprint> = emptyList(),
-        removePlayServicesDialogFingerprints: List<Fingerprint> = emptyList(),
-        removePlayIntegrityFingerprints: List<Fingerprint> = emptyList(),
-        removeRecaptchaFingerprints: List<Fingerprint> = emptyList(),
-        removeAdsFingerprints: List<Fingerprint> = emptyList(),
-        removeAnalyticsFingerprints: List<Fingerprint> = emptyList(),
-        removeCrashlyticsFingerprints: List<Fingerprint> = emptyList(),
-        removeFirebaseInitFingerprints: List<Fingerprint> = emptyList(),
-        removeGcmFingerprints: List<Fingerprint> = emptyList(),
-        removeBillingFingerprints: List<Fingerprint> = emptyList(),
-        removeLicenseFingerprints: List<Fingerprint> = emptyList(),
-        removeInstallReferrerFingerprints: List<Fingerprint> = emptyList(),
-        removeUpdateCheckFingerprints: List<Fingerprint> = emptyList(),
-        removeInAppReviewFingerprints: List<Fingerprint> = emptyList(),
-        removeRatingPromptFingerprints: List<Fingerprint> = emptyList(),
-        removeMapsRequirementFingerprints: List<Fingerprint> = emptyList(),
-        removeDriveRequirementFingerprints: List<Fingerprint> = emptyList(),
-        removeCastRequirementFingerprints: List<Fingerprint> = emptyList(),
-        removeNearbyRequirementFingerprints: List<Fingerprint> = emptyList(),
-        removeWearRequirementFingerprints: List<Fingerprint> = emptyList(),
-        removeConsentRequirementFingerprints: List<Fingerprint> = emptyList(),
-        removeRemoteConfigFingerprints: List<Fingerprint> = emptyList(),
+        removeGoogleSignInFingerprints: List<Fingerprint> = gmsRemoveGoogleSignInFingerprints,
+        removeGoogleAccountPickerFingerprints: List<Fingerprint> = gmsRemoveGoogleAccountPickerFingerprints,
+        removePlayServicesDialogFingerprints: List<Fingerprint> = gmsRemovePlayServicesDialogFingerprints,
+        removePlayIntegrityFingerprints: List<Fingerprint> = gmsRemovePlayIntegrityFingerprints,
+        removeRecaptchaFingerprints: List<Fingerprint> = gmsRemoveRecaptchaFingerprints,
+        removeAdsFingerprints: List<Fingerprint> = gmsRemoveAdsFingerprints,
+        removeAnalyticsFingerprints: List<Fingerprint> = gmsRemoveAnalyticsFingerprints,
+        removeCrashlyticsFingerprints: List<Fingerprint> = gmsRemoveCrashlyticsFingerprints,
+        removeFirebaseInitFingerprints: List<Fingerprint> = gmsRemoveFirebaseInitFingerprints,
+        removeGcmFingerprints: List<Fingerprint> = gmsRemoveGcmFingerprints,
+        removeBillingFingerprints: List<Fingerprint> = gmsRemoveBillingFingerprints,
+        removeLicenseFingerprints: List<Fingerprint> = gmsRemoveLicenseFingerprints,
+        removeInstallReferrerFingerprints: List<Fingerprint> = gmsRemoveInstallReferrerFingerprints,
+        removeUpdateCheckFingerprints: List<Fingerprint> = gmsRemoveUpdateCheckFingerprints,
+        removeInAppReviewFingerprints: List<Fingerprint> = gmsRemoveInAppReviewFingerprints,
+        removeRatingPromptFingerprints: List<Fingerprint> = gmsRemoveRatingPromptFingerprints,
+        removeMapsRequirementFingerprints: List<Fingerprint> = gmsRemoveMapsRequirementFingerprints,
+        removeDriveRequirementFingerprints: List<Fingerprint> = gmsRemoveDriveRequirementFingerprints,
+        removeCastRequirementFingerprints: List<Fingerprint> = gmsRemoveCastRequirementFingerprints,
+        removeNearbyRequirementFingerprints: List<Fingerprint> = gmsRemoveNearbyRequirementFingerprints,
+        removeWearRequirementFingerprints: List<Fingerprint> = gmsRemoveWearRequirementFingerprints,
+        removeConsentRequirementFingerprints: List<Fingerprint> = gmsRemoveConsentRequirementFingerprints,
+        removeRemoteConfigFingerprints: List<Fingerprint> = gmsRemoveRemoteConfigFingerprints,
         removalRequired: Boolean = false,
         pairip: Boolean = false,
         pairipFieldTableName: String = "",
@@ -2373,6 +2616,10 @@ fun enableGmscorePatch(
 
         if (args.startFingerprints.isNotEmpty()) {
             hookGmsCore(args.startFingerprints, "ensureGmsCore", required = args.startRequired)
+        }
+        val manifestStarts = gmsManifestApplicationStartFingerprints()
+        if (manifestStarts.isNotEmpty()) {
+            hookGmsCore(manifestStarts, "ensureGmsCore", required = false)
         }
         if (args.pairip && isPairipPresent()) {
             neutralizePairipChecks()
