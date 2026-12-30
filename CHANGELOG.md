@@ -1,3 +1,15 @@
+## v1.2.3-dev.1 (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* single ensureGmsCore hook and English error messages ([8123d25](https://github.com/mattiasploesch-cpu/mattis-patches/commit/8123d25b836e308277693bf537389ad9e4e0851d))
+
+## [1.2.3-dev.1](https://github.com/mattiasploesch-cpu/mattis-patches/compare/v1.2.2...v1.2.3-dev.1) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* single ensureGmsCore hook and English error messages ([8123d25](https://github.com/mattiasploesch-cpu/mattis-patches/commit/8123d25b836e308277693bf537389ad9e4e0851d))
+
 ## v1.1.0 (2026-12-29)
 
 ### ✨ New Features
