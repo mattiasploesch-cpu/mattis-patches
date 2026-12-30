@@ -62,6 +62,12 @@
 package at.libmatti.morphe.patches.shared
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.patch.Compatibility
+import app.morphe.patcher.patch.patch
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.methodCall
@@ -863,4 +869,1644 @@ private fun androidEscape(value: String): String {
     val escaped = value.replace("\\", "\\\\").replace("'", "\\'").replace("\"", "\\\"")
         .replace("\n", "\\n").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return if (escaped.startsWith("@") || escaped.startsWith("?")) "\\$escaped" else escaped
+}
+
+
+/* =====================================================================
+ * 6) GMSCORE / MICROG, GEBUNDELTE APPS, DOWNLOAD UND ASSETS
+ * ===================================================================== */
+
+const val GMS_CORE_JAVA = "at.libmatti.netflixed.morphe.GmsCoreSupport"
+const val GMSCORE_PACKAGE = "app.revanced.android.gms"
+const val GMSCORE_DEFAULT_ASSET = "assets/gmscore.apk"
+const val GMSCORE_PROPERTIES_ASSET = "assets/libmatti_bundled.properties"
+const val GMSCORE_DOWNLOAD_URL_TEMPLATE =
+    "https://github.com/ReVanced/GmsCore/releases/download/v{version}/{package}-{pversion}{user}{signed}.apk"
+
+/**
+ * Beschreibt eine App-APK, die in die gepatchte App eingebettet wird.
+ * [bundleGmsCorePatch] liefert eine fertige Konfiguration für GmsCore/MicroG;
+ * [BundledApk] kann aber auch für jede andere App genutzt werden.
+ */
+open class BundledApk(
+    val name: String = "gmscore",
+    val packageName: String = GMSCORE_PACKAGE,
+    val version: String = "",
+    val signed: Boolean = true,
+    val releaseIteration: String = "004",
+    val isUserAPK: Boolean = false,
+    val assetPath: String = GMSCORE_DEFAULT_ASSET,
+    val resourcePath: String = "",
+    val download: Boolean = false,
+    val url: String = "",
+    val urlTemplate: String = GMSCORE_DOWNLOAD_URL_TEMPLATE,
+    val fileName: String = "gmscore.apk",
+    val sha256: String = "",
+    val installOnStart: Boolean = true,
+    val optional: Boolean = false,
+    val overwrite: Boolean = true,
+    val timeoutMs: Int = 60000,
+) {
+    fun resolvedUrl(): String {
+        if (url.isNotBlank()) return url
+        return urlTemplate
+            .replace("{version}", version)
+            .replace("{package}", packageName)
+            .replace("{pversion}", version.split(".").asReversed()[0].plus(releaseIteration))
+            .replace("{name}", name)
+            .replace("{user}", if (isUserAPK) "-user" else "")
+            .replace("{signed]", if (signed) "-signed" else "")
+    }
+
+    fun copy(
+        name: String = this.name,
+        packageName: String = this.packageName,
+        version: String = this.version,
+        signed: Boolean = this.signed,
+        releaseIteration: String = this.releaseIteration,
+        isUserAPK: Boolean = this.isUserAPK,
+        assetPath: String = this.assetPath,
+        resourcePath: String = this.resourcePath,
+        download: Boolean = this.download,
+        url: String = this.url,
+        urlTemplate: String = this.urlTemplate,
+        fileName: String = this.fileName,
+        sha256: String = this.sha256,
+        installOnStart: Boolean = this.installOnStart,
+        optional: Boolean = this.optional,
+        overwrite: Boolean = this.overwrite,
+        timeoutMs: Int = this.timeoutMs,
+    ): BundledApk = BundledApk(
+        name, packageName, version, signed, releaseIteration, isUserAPK, assetPath, resourcePath, download, url, urlTemplate,
+        fileName, sha256, installOnStart, optional, overwrite, timeoutMs
+    )
+}
+
+typealias GmsCoreBundle = BundledApk
+
+/** Fabrik für GmsCore-Konfigurationen. Als Wert und als Funktion nutzbar. */
+class GmsCoreBundleFactory : BundledApk() {
+    operator fun invoke(
+        version: String = "",
+        signed: Boolean = true,
+        releaseIteration: String = "004",
+        isUserAPK: Boolean = false,
+        download: Boolean = false,
+        assetPath: String = GMSCORE_DEFAULT_ASSET,
+        resourcePath: String = "",
+        url: String = "",
+        urlTemplate: String = GMSCORE_DOWNLOAD_URL_TEMPLATE,
+        packageName: String = GMSCORE_PACKAGE,
+        fileName: String = "gmscore.apk",
+        sha256: String = "",
+        installOnStart: Boolean = true,
+        optional: Boolean = false,
+        overwrite: Boolean = true,
+        timeoutMs: Int = 60000,
+        name: String = "gmscore",
+    ): GmsCoreBundle = BundledApk(
+        name = name,
+        signed = signed,
+        releaseIteration = releaseIteration,
+        isUserAPK = isUserAPK,
+        packageName = packageName,
+        version = version,
+        assetPath = assetPath,
+        resourcePath = resourcePath,
+        download = download,
+        url = url,
+        urlTemplate = urlTemplate,
+        fileName = fileName,
+        sha256 = sha256,
+        installOnStart = installOnStart,
+        optional = optional,
+        overwrite = overwrite,
+        timeoutMs = timeoutMs,
+    )
+}
+
+/**
+ * GmsCore/MicroG-Konfiguration. Beispiele:
+ *
+ *     val test = bundleGmsCorePatch
+ *     val gms142 = bundleGmsCorePatch(version = "5.1.0", download = true)
+ *     val local = bundleGmsCorePatch(resourcePath = "/libmatti/gmscore/gmscore.apk")
+ *     val own = bundleGmsCorePatch(assetPath = "assets/microg.apk", packageName = "com.google.android.gms")
+ */
+val bundleGmsCorePatch: GmsCoreBundleFactory = GmsCoreBundleFactory()
+
+/* -------------------- Fingerprints für GMS-Prüfungen -------------------- */
+
+val gmsCorePlayServicesUtilFingerprint = fingerprintByName(
+    "com.google.android.gms.common.GooglePlayServicesUtil",
+    "isGooglePlayServicesAvailable",
+    listOf("android.content.Context"),
+)
+val gmsCoreApiAvailabilityFingerprint = fingerprintByName(
+    "com.google.android.gms.common.GoogleApiAvailability",
+    "isGooglePlayServicesAvailable",
+    listOf("android.content.Context"),
+)
+val gmsCoreUtilLightFingerprint = fingerprintByName(
+    "com.google.android.gms.common.GooglePlayServicesUtilLight",
+    "isGooglePlayServicesAvailable",
+    listOf("android.content.Context"),
+)
+val gmsCoreConnectionResultSuccessFingerprint = fingerprintByName(
+    "com.google.android.gms.common.ConnectionResult",
+    "isSuccess",
+    listOf("int"),
+)
+val gmsCoreAvailabilityFingerprints: List<Fingerprint> = listOf(
+    gmsCorePlayServicesUtilFingerprint,
+    gmsCoreApiAvailabilityFingerprint,
+    gmsCoreUtilLightFingerprint,
+    gmsCoreConnectionResultSuccessFingerprint,
+)
+
+/** Prüft eine Signatur-/Paket-Methode (boolean) auf true/false. */
+fun patchBooleanFingerprints(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int {
+    var patched = 0
+    val smali = if (value) "const/4 v0, 0x1\nreturn v0" else "const/4 v0, 0x0\nreturn v0"
+    fingerprints.forEach { fingerprint ->
+        val matches = fingerprint.matchAllOrNull().orEmpty()
+        if (matches.isEmpty() && required) {
+            error("Fingerprint nicht gefunden: $fingerprint")
+        }
+        matches.forEach { match ->
+            val method = match.method
+            if (method.returnType == "Z") {
+                method.addInstructions(0, smali)
+                patched++
+                log("boolean gepatcht ($value): ${method.name}")
+            } else {
+                log("übersprungen (kein boolean): ${method.name}")
+            }
+        }
+        fingerprint.clearMatch()
+    }
+    log("boolean-Fingerprints gepatcht: $patched")
+    return patched
+}
+
+/**
+ * Lässt alle GMS-Verfügbarkeitsprüfungen Erfolg liefern (0 = SUCCESS bzw. true).
+ * Nützlich für Apps, die Google Play Services verlangen, aber mit MicroG laufen sollen.
+ */
+fun patchGmsCoreAvailability(
+    fingerprints: List<Fingerprint> = gmsCoreAvailabilityFingerprints,
+    successCode: Int = 0,
+    required: Boolean = false,
+): Int {
+    var patched = 0
+    fingerprints.forEach { fingerprint ->
+        val matches = fingerprint.matchAllOrNull().orEmpty()
+        if (matches.isEmpty() && required) {
+            error("GMS-Fingerprint nicht gefunden: $fingerprint")
+        }
+        matches.forEach { match ->
+            val method = match.method
+            when (method.returnType) {
+                "I" -> method.addInstructions(0, "const v0, $successCode\nreturn v0")
+                "Z" -> method.addInstructions(0, "const/4 v0, 0x1\nreturn v0")
+                "J" -> method.addInstructions(0, "const-wide/16 v0, $successCode\nreturn-wide v0")
+                else -> {
+                    log("übersprungen (Rückgabetyp ${method.returnType}): ${method.name}")
+                    return@forEach
+                }
+            }
+            patched++
+            log("GMS-Verfügbarkeit gepatcht: ${method.name} (${method.returnType})")
+        }
+        fingerprint.clearMatch()
+    }
+    log("GMS-Verfügbarkeit: $patched Methode(n) gepatcht")
+    return patched
+}
+
+/** Hängt einen Aufruf von GmsCoreSupport.installBundledApk() vor eine Methode. */
+fun patchInstallHook(
+    fingerprint: Fingerprint,
+    javaClass: String = GMS_CORE_JAVA,
+    javaMethod: String = "installBundledApk",
+) {
+    runBefore(fingerprint, javaClass, javaMethod)
+}
+
+/* -------------------- Download, Hashing, Assets -------------------- */
+
+private fun downloadBytes(url: String, timeoutMs: Int = 60000, maxRedirects: Int = 5): ByteArray {
+    var current = URL(url)
+    var redirects = 0
+    while (true) {
+        val connection = current.openConnection() as HttpURLConnection
+        connection.connectTimeout = timeoutMs
+        connection.readTimeout = timeoutMs
+        connection.instanceFollowRedirects = false
+        connection.setRequestProperty("User-Agent", "Matti-Patches/1.0")
+        try {
+            val code = connection.responseCode
+            if (code in 300..399 && redirects < maxRedirects) {
+                val location = connection.getHeaderField("Location")
+                    ?: error("HTTP $code ohne Location für $url")
+                current = URL(current, location)
+                redirects++
+                continue
+            }
+            if (code !in 200..299) error("HTTP $code beim Laden von $url")
+            return connection.inputStream.use { it.readBytes() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+/** Lädt eine Datei herunter und speichert sie unter [target]. */
+fun downloadToFile(url: String, target: File, timeoutMs: Int = 60000): File {
+    val bytes = downloadBytes(url, timeoutMs)
+    target.parentFile?.mkdirs()
+    target.writeBytes(bytes)
+    log("heruntergeladen: $url -> ${target.path} (${bytes.size} Bytes)")
+    return target
+}
+
+/** Lädt eine URL direkt in eine Datei der zu patchenden APK (z.B. assets/app.apk). */
+fun downloadToAsset(url: String, assetPath: String, timeoutMs: Int = 60000): ByteArray {
+    val bytes = downloadBytes(url, timeoutMs)
+    writeAsset(assetPath, bytes)
+    log("heruntergeladen in APK: $url -> $assetPath (${bytes.size} Bytes)")
+    return bytes
+}
+
+/** Wie [downloadToAsset], schreibt aber in den Ressourcenbaum (res/... oder assets/...). */
+fun downloadToResource(url: String, resourcePath: String, timeoutMs: Int = 60000): ByteArray {
+    val bytes = downloadBytes(url, timeoutMs)
+    resourceFile(resourcePath, false).writeBytes(bytes)
+    log("heruntergeladen in Ressource: $url -> $resourcePath (${bytes.size} Bytes)")
+    return bytes
+}
+
+/** Schreibt Binärdaten in die Assets der APK. */
+fun writeAsset(assetPath: String, bytes: ByteArray) {
+    resourceFile(assetPath, false).writeBytes(bytes)
+    log("Asset geschrieben: $assetPath (${bytes.size} Bytes)")
+}
+
+/** Liest Binärdaten aus den Assets der APK, oder null wenn nicht vorhanden. */
+fun readAsset(assetPath: String): ByteArray? {
+    val file = resourceFile(assetPath)
+    return if (file.exists() && file.isFile) file.readBytes() else null
+}
+
+fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+fun sha256Hex(file: File): String = sha256Hex(file.readBytes())
+
+/** Lädt die APK aus [bundle] (Download oder Patch-Ressource/Bundle-Resource) und prüft optional sha256. */
+fun loadBundledApkBytes(bundle: BundledApk): ByteArray? {
+    val bytes: ByteArray? = when {
+        bundle.download -> {
+            val url = bundle.resolvedUrl()
+            require(url.isNotBlank()) { "${bundle.name}: download=true braucht url oder urlTemplate" }
+            log("lade ${bundle.name} ${bundle.version} von $url")
+            downloadBytes(url, bundle.timeoutMs)
+        }
+        bundle.resourcePath.isNotBlank() -> {
+            val loader = object {}.javaClass.classLoader
+            val path = if (bundle.resourcePath.startsWith("/")) bundle.resourcePath else "/${bundle.resourcePath}"
+            val stream = loader.getResourceAsStream(path)
+            if (stream == null && bundle.optional) {
+                log("optionale Ressource fehlt: $path")
+                null
+            } else {
+                requireNotNull(stream) { "Bundled resource fehlt: $path" }
+                stream.use { it.readBytes() }
+            }
+        }
+        else -> readAsset(bundle.assetPath)
+    }
+    if (bytes == null) return null
+    if (bundle.sha256.isNotBlank()) {
+        val actual = sha256Hex(bytes)
+        require(actual.equals(bundle.sha256, ignoreCase = true)) {
+            "${bundle.name}: sha256 passt nicht (erwartet ${bundle.sha256}, erhalten $actual)"
+        }
+    }
+    return bytes
+}
+
+/**
+ * Bettet die App-APK aus [bundle] in die zu patchende APK ein und schreibt die
+ * Konfiguration nach [propertiesAsset]. Gibt true zurück, wenn etwas eingebettet wurde.
+ */
+fun embedBundledApk(
+    bundle: BundledApk,
+    propertiesAsset: String = GMSCORE_PROPERTIES_ASSET,
+): Boolean {
+    val bytes = loadBundledApkBytes(bundle) ?: return false
+    if (bundle.overwrite || readAsset(bundle.assetPath) == null) {
+        writeAsset(bundle.assetPath, bytes)
+    }
+    val properties = LinkedHashMap<String, String>()
+    val existing = resourceFile(propertiesAsset)
+    if (existing.exists()) {
+        existing.readText().lineSequence().forEach { line ->
+            val index = line.indexOf('=')
+            if (index > 0) properties[line.substring(0, index).trim()] = line.substring(index + 1).trim()
+        }
+    }
+    val prefix = bundle.name.let { if (it == "gmscore") "gmscore" else "app.${it}" }
+    properties["$prefix.package"] = bundle.packageName
+    properties["$prefix.asset"] = bundle.assetPath
+    properties["$prefix.fileName"] = bundle.fileName
+    properties["$prefix.version"] = bundle.version
+    properties["$prefix.sha256"] = sha256Hex(bytes)
+    if (bundle.name == "gmscore") {
+        properties["package"] = bundle.packageName
+        properties["asset"] = bundle.assetPath
+        properties["fileName"] = bundle.fileName
+        properties["version"] = bundle.version
+    }
+    resourceFile(propertiesAsset, false).writeText(
+        properties.entries.joinToString("\n") { "${it.key}=${it.value}" } + "\n",
+    )
+    log("gebündelt: ${bundle.name} ${bundle.version} -> ${bundle.assetPath} (${bytes.size} Bytes)")
+    return true
+}
+
+/**
+ * Patch, der eine beliebige App-APK aus einer Bundle-Konfiguration einbettet.
+ * Für GmsCore im Normalfall [addGmsCorePatch] verwenden.
+ */
+fun bundleAppPatch(
+    bundle: BundledApk,
+    name: String = "Bundle ${bundle.name}",
+    description: String = "Embed ${bundle.name} ${bundle.version} as app asset",
+    default: Boolean = true,
+    compatibility: Compatibility? = null,
+    extendExtension: Boolean = false,
+    propertiesAsset: String = GMSCORE_PROPERTIES_ASSET,
+) = patch(name = name, description = description, default = default) {
+    if (compatibility != null) compatibleWith(compatibility)
+    if (extendExtension) extendWith("extensions/extension.mpe")
+    execute {
+        val embedded = embedBundledApk(bundle, propertiesAsset)
+        if (!embedded && !bundle.optional) error("${bundle.name} konnte nicht eingebettet werden")
+    }
+}
+
+/**
+ * Fügt GmsCore/MicroG-Unterstützung zu einer App hinzu: bettet die (optionale)
+ * GmsCore-APK ein, patcht GMS-Verfügbarkeitsprüfungen auf Erfolg und kann
+ * weitere Signatur-/Paketprüfungen sowie einen Installations-Hook patchen.
+ *
+ *     val test = bundleGmsCorePatch(version = "5.1.0", download = true)
+ *     val gmsPatch = addGmsCorePatch(bundle = test)
+ *
+ *     val own = addGmsCorePatch(
+ *         bundle = bundleGmsCorePatch(resourcePath = "/libmatti/gmscore/gmscore.apk"),
+ *         name = "MicroG support",
+ *         packageName = "com.google.android.gms",
+ *         successCode = 0,
+ *         installFingerprint = fingerprintByName("com.example.app.MainActivity", "onCreate"),
+ *     )
+ */
+fun addGmsCorePatch(
+    bundle: BundledApk = bundleGmsCorePatch,
+    name: String = "GmsCore support",
+    description: String = "Use bundled MicroG/GmsCore as Google Play services replacement",
+    default: Boolean = true,
+    compatibility: Compatibility? = null,
+    packageName: String = bundle.packageName,
+    gmsPackageNames: List<String> = listOf("com.google.android.gms", "com.android.vending"),
+    availabilityFingerprints: List<Fingerprint> = gmsCoreAvailabilityFingerprints,
+    successCode: Int = 0,
+    patchAvailability: Boolean = true,
+    availabilityRequired: Boolean = false,
+    signatureFingerprints: List<Fingerprint> = emptyList(),
+    patchSignatureChecks: Boolean = true,
+    signatureRequired: Boolean = false,
+    signatureValue: Boolean = true,
+    installOnStart: Boolean = bundle.installOnStart,
+    installFingerprint: Fingerprint? = null,
+    extendExtension: Boolean = true,
+    propertiesAsset: String = GMSCORE_PROPERTIES_ASSET,
+    extraAssets: Map<String, ByteArray> = emptyMap(),
+    onPatched: (() -> Unit)? = null,
+) = patch(name = name, description = description, default = default) {
+    if (compatibility != null) compatibleWith(compatibility)
+    if (extendExtension) extendWith("extensions/extension.mpe")
+    execute {
+        val effective = bundle.copy(
+            packageName = packageName,
+            installOnStart = installOnStart,
+        )
+        val embedded = embedBundledApk(effective, propertiesAsset)
+        if (!embedded && !bundle.optional) error("${bundle.name} konnte nicht eingebettet werden")
+        log("GmsCore-Pakete: ${gmsPackageNames.joinToString()}")
+        extraAssets.forEach { (path, bytes) -> writeAsset(path, bytes) }
+        if (patchAvailability) {
+            patchGmsCoreAvailability(availabilityFingerprints, successCode, availabilityRequired)
+        }
+        if (patchSignatureChecks && signatureFingerprints.isNotEmpty()) {
+            patchBooleanFingerprints(signatureFingerprints, signatureValue, signatureRequired)
+        }
+        if (installOnStart && installFingerprint != null) {
+            patchInstallHook(installFingerprint)
+        }
+        onPatched?.invoke()
+    }
+}
+
+
+/* =====================================================================
+ * 7) EINZELNE GMSCORE-/GOOGLE-HELFER (je eine Aufgabe, generisch)
+ * ===================================================================== */
+
+/** Nur die APK einbetten (ohne Properties). Liefert true, wenn Bytes geschrieben wurden. */
+fun bundleGmsCoreApk(
+    bundle: BundledApk = bundleGmsCorePatch,
+    assetPath: String = bundle.assetPath,
+): Boolean {
+    val bytes = loadBundledApkBytes(bundle) ?: return false
+    writeAsset(assetPath, bytes)
+    return true
+}
+
+/** Nur die Properties-Datei für die Extension schreiben. */
+fun writeBundledProperties(
+    bundle: BundledApk = bundleGmsCorePatch,
+    propertiesAsset: String = GMSCORE_PROPERTIES_ASSET,
+): String {
+    val text = buildString {
+        appendLine("gmscore.package=${bundle.packageName}")
+        appendLine("gmscore.asset=${bundle.assetPath}")
+        appendLine("gmscore.fileName=${bundle.fileName}")
+        appendLine("gmscore.version=${bundle.version}")
+        appendLine("package=${bundle.packageName}")
+        appendLine("asset=${bundle.assetPath}")
+        appendLine("fileName=${bundle.fileName}")
+        appendLine("version=${bundle.version}")
+    }
+    resourceFile(propertiesAsset, false).writeText(text)
+    return text
+}
+
+private fun forEachMatchingMethod(
+    fingerprints: List<Fingerprint>,
+    required: Boolean,
+    action: (app.morphe.patcher.util.proxy.mutableTypes.MutableMethod) -> Unit,
+): Int {
+    var count = 0
+    fingerprints.forEach { fingerprint ->
+        val matches = fingerprint.matchAllOrNull().orEmpty()
+        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        matches.forEach { match ->
+            action(match.method)
+            count++
+        }
+        fingerprint.clearMatch()
+    }
+    return count
+}
+
+/** GmsCore-Initialisierung vor einer Methode aufrufen (z.B. Application.onCreate). */
+fun addGmsCoreInit(
+    fingerprint: Fingerprint,
+    javaClass: String = GMS_CORE_JAVA,
+    javaMethod: String = "initGms",
+) = patchInstallHook(fingerprint, javaClass, javaMethod)
+
+/** Installations-Hook für die gebündelte GmsCore-APK vor einer Methode. */
+fun addGmsCoreInstallHook(
+    fingerprint: Fingerprint,
+    javaClass: String = GMS_CORE_JAVA,
+    javaMethod: String = "installBundledApk",
+) = patchInstallHook(fingerprint, javaClass, javaMethod)
+
+/** Generischer Hook: beliebige Java-Methode vor einer App-Methode ausführen. */
+fun addCustomHook(
+    fingerprint: Fingerprint,
+    javaClass: String,
+    javaMethod: String,
+    required: Boolean = true,
+) {
+    val matches = fingerprint.matchAllOrNull().orEmpty()
+    if (matches.isEmpty() && required) error("Hook-Fingerprint nicht gefunden: $fingerprint")
+    matches.forEach { match ->
+        runBefore(fingerprint, javaClass, javaMethod)
+    }
+}
+
+/** GMS-Signaturprüfungen auf true/false patchen. */
+fun patchGmsSignatureChecks(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, value, required)
+
+/** GMS-Paketprüfungen (z.B. isPackageInstalled) auf true/false patchen. */
+fun patchGmsPackageChecks(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, value, required)
+
+/** GMS-Versionsprüfungen auf einen Erfolgswert patchen. */
+fun patchGmsVersionChecks(
+    fingerprints: List<Fingerprint>,
+    successCode: Int = 0,
+    required: Boolean = false,
+): Int = patchGmsCoreAvailability(fingerprints, successCode, required)
+
+/** GMS-Kontoprüfungen auf true/false patchen. */
+fun patchGmsAccountChecks(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, value, required)
+
+/** SafetyNet-/Play-Integrity-Prüfungen auf true/false patchen. */
+fun patchGmsSafetyNetChecks(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, value, required)
+
+/** GMS-Standortprüfungen auf true/false patchen. */
+fun patchGmsLocationChecks(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, value, required)
+
+/** GMS-Billing-Prüfungen auf true/false patchen. */
+fun patchGmsBillingChecks(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, value, required)
+
+/** GMS-Token-/Auth-Prüfungen auf true/false patchen. */
+fun patchGmsTokenChecks(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, value, required)
+
+/** GMS-Login-Prüfungen auf true/false patchen. */
+fun patchGmsLoginChecks(
+    fingerprints: List<Fingerprint>,
+    value: Boolean = true,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, value, required)
+
+/** Google-Login-Methoden entfernen: liefert je Rückgabetyp false/0/null oder return-void. */
+fun removeGoogleLogin(
+    fingerprints: List<Fingerprint>,
+    required: Boolean = false,
+): Int = forEachMatchingMethod(fingerprints, required) { method ->
+    val smali = when (method.returnType) {
+        "V" -> "return-void"
+        "Z" -> "const/4 v0, 0x0\nreturn v0"
+        "B", "C", "S", "I" -> "const/4 v0, 0x0\nreturn v0"
+        "J", "D" -> "const-wide/16 v0, 0x0\nreturn-wide v0"
+        "F" -> "const/4 v0, 0x0\nreturn v0"
+        else -> "const/4 v0, 0x0\nreturn-object v0"
+    }
+    method.addInstructions(0, smali)
+    log("Google-Login entfernt: ${method.name}")
+}
+
+/** Google-Login durch eine Java-Methode (z.B. MicroG-Login) ersetzen. */
+fun replaceGoogleLoginWithGms(
+    fingerprints: List<Fingerprint>,
+    javaClass: String = GMS_CORE_JAVA,
+    javaMethod: String = "loginWithGms",
+    required: Boolean = false,
+): Int {
+    var count = 0
+    fingerprints.forEach { fingerprint ->
+        val matches = fingerprint.matchAllOrNull().orEmpty()
+        if (matches.isEmpty() && required) error("Login-Fingerprint nicht gefunden: $fingerprint")
+        matches.forEach { _ ->
+            replaceWithJava(fingerprint, javaClass, javaMethod)
+            count++
+        }
+        fingerprint.clearMatch()
+    }
+    log("Google-Login durch GMS ersetzt: $count")
+    return count
+}
+
+/** Ersetzt Google-Paketnamen im ganzen Code durch den GMS-Paketnamen. */
+fun replaceGooglePackageNames(
+    oldPackage: String = "com.google.android.gms",
+    newPackage: String = GMSCORE_PACKAGE,
+    fingerprint: Fingerprint? = null,
+): Int = if (fingerprint == null) {
+    replaceString(oldPackage, newPackage)
+} else {
+    replaceString(oldPackage, newPackage, fingerprint)
+}
+
+/** Ersetzt typische Google-Play-Services-Texte durch MicroG/GmsCore-Texte. */
+fun replaceGooglePlayServicesStrings(
+    replacements: Map<String, String> = mapOf(
+        "Google Play services" to "MicroG services",
+        "Google Play Services" to "MicroG Services",
+        "Google Play" to "MicroG",
+    ),
+    fingerprint: Fingerprint? = null,
+): Int = replaceStrings(replacements, fingerprint)
+
+/** Google-Kontoanforderungen (Methoden mit boolean) auf false patchen. */
+fun removeGoogleAccountRequirements(
+    fingerprints: List<Fingerprint>,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, false, required)
+
+/** Google-Abhängigkeitsprüfungen (Methoden mit boolean) auf true patchen. */
+fun removeGoogleDependencyChecks(
+    fingerprints: List<Fingerprint>,
+    required: Boolean = false,
+): Int = patchBooleanFingerprints(fingerprints, true, required)
+
+/* -------------------- Generische Fingerprint-Transformationen -------------------- */
+
+fun patchFingerprintsReturnInt(
+    fingerprints: List<Fingerprint>,
+    value: Int,
+    required: Boolean = false,
+): Int = forEachMatchingMethod(fingerprints, required) { method ->
+    if (method.returnType in setOf("I", "S", "B", "C")) {
+        method.addInstructions(0, "const v0, $value\nreturn v0")
+    }
+}
+
+fun patchFingerprintsReturnText(
+    fingerprints: List<Fingerprint>,
+    text: String,
+    required: Boolean = false,
+): Int = forEachMatchingMethod(fingerprints, required) { method ->
+    if (isObject(method.returnType)) {
+        method.addInstructions(0, "const-string v0, \"${smaliEscape(text)}\"\nreturn-object v0")
+    }
+}
+
+fun patchFingerprintsReturnNull(
+    fingerprints: List<Fingerprint>,
+    required: Boolean = false,
+): Int = forEachMatchingMethod(fingerprints, required) { method ->
+    if (isObject(method.returnType)) {
+        method.addInstructions(0, "const/4 v0, 0x0\nreturn-object v0")
+    }
+}
+
+fun patchFingerprintsSkip(
+    fingerprints: List<Fingerprint>,
+    required: Boolean = false,
+): Int = forEachMatchingMethod(fingerprints, required) { method ->
+    if (method.returnType == "V") method.addInstructions(0, "return-void")
+}
+
+fun patchFingerprintsRunBefore(
+    fingerprints: List<Fingerprint>,
+    javaClass: String,
+    javaMethod: String,
+    required: Boolean = false,
+): Int {
+    var count = 0
+    fingerprints.forEach { fingerprint ->
+        val matches = fingerprint.matchAllOrNull().orEmpty()
+        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        matches.forEach { _ ->
+            runBefore(fingerprint, javaClass, javaMethod)
+            count++
+        }
+        fingerprint.clearMatch()
+    }
+    return count
+}
+
+fun patchFingerprintsReplaceWithJava(
+    fingerprints: List<Fingerprint>,
+    javaClass: String,
+    javaMethod: String,
+    required: Boolean = false,
+): Int {
+    var count = 0
+    fingerprints.forEach { fingerprint ->
+        val matches = fingerprint.matchAllOrNull().orEmpty()
+        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        matches.forEach { _ ->
+            replaceWithJava(fingerprint, javaClass, javaMethod)
+            count++
+        }
+        fingerprint.clearMatch()
+    }
+    return count
+}
+
+fun patchFingerprintsChangeResult(
+    fingerprints: List<Fingerprint>,
+    javaClass: String,
+    javaMethod: String,
+    required: Boolean = false,
+): Int {
+    var count = 0
+    fingerprints.forEach { fingerprint ->
+        val matches = fingerprint.matchAllOrNull().orEmpty()
+        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        matches.forEach { _ ->
+            changeResult(fingerprint, javaClass, javaMethod)
+            count++
+        }
+        fingerprint.clearMatch()
+    }
+    return count
+}
+
+fun patchFingerprintsReplaceString(
+    fingerprints: List<Fingerprint>,
+    oldText: String,
+    newText: String,
+    required: Boolean = false,
+): Int {
+    var count = 0
+    fingerprints.forEach { fingerprint ->
+        val matches = fingerprint.matchAllOrNull().orEmpty()
+        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        matches.forEach { _ ->
+            replaceString(oldText, newText, fingerprint)
+            count++
+        }
+        fingerprint.clearMatch()
+    }
+    return count
+}
+
+/** PairIP-Prüfungen neutralisieren (nur diese eine Aufgabe, kein Manifest/Assets). */
+fun removePairipGoogleChecks(): Int {
+    val before = pairipClassTypes().size
+    neutralizePairipChecks()
+    return before
+}
+
+/** Installationsdialog für die gebündelte APK direkt vor einer Methode öffnen. */
+fun addGmsCoreInstallPrompt(
+    fingerprint: Fingerprint,
+    javaClass: String = GMS_CORE_JAVA,
+    javaMethod: String = "installBundledApk",
+): Unit = patchInstallHook(fingerprint, javaClass, javaMethod)
+
+/* =====================================================================
+ * 8) GMSCORE-MODULE / ADDONS (je Helfer genau eine Aufgabe, ohne dependsOn)
+ * ===================================================================== */
+
+/** GmsCore-Login vor einer Methode aufrufen (z.B. Google-Login-Button). */
+fun addGmsCoreLoginHook(
+    fingerprint: Fingerprint,
+    javaClass: String = GMS_CORE_JAVA,
+    javaMethod: String = "loginWithGms",
+) = patchInstallHook(fingerprint, javaClass, javaMethod)
+
+/** Hook für beliebigen GmsCore-Support-Aufruf vor allen Treffern. */
+fun hookGmsCore(
+    fingerprints: List<Fingerprint>,
+    javaMethod: String = "initGms",
+    javaClass: String = GMS_CORE_JAVA,
+    required: Boolean = false,
+): Int = patchFingerprintsRunBefore(fingerprints, javaClass, javaMethod, required)
+
+/** Hook für GmsCore-Installation vor allen Treffern. */
+fun hookGmsCoreInstall(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsRunBefore(fingerprints, GMS_CORE_JAVA, "installBundledApk", required)
+
+/** Hook für GmsCore-Initialisierung vor allen Treffern. */
+fun hookGmsCoreInit(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsRunBefore(fingerprints, GMS_CORE_JAVA, "initGms", required)
+
+/** Hook für GmsCore-Login vor allen Treffern. */
+fun hookGmsCoreLogin(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsRunBefore(fingerprints, GMS_CORE_JAVA, "loginWithGms", required)
+
+/** Ersetzt alle Treffer durch den GmsCore-Login. */
+fun replaceWithGmsCoreLogin(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsReplaceWithJava(fingerprints, GMS_CORE_JAVA, "loginWithGms", required)
+
+fun patchGmsAuthChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsTasksChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsMapsChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsMessagingChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsFcmChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsAdsChecks(fingerprints: List<Fingerprint>, value: Boolean = false, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsAnalyticsChecks(fingerprints: List<Fingerprint>, value: Boolean = false, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsCrashlyticsChecks(fingerprints: List<Fingerprint>, value: Boolean = false, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsCastChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsNearbyChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsWearChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsDriveChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsConsentChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsPlayStoreChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsUpdateChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsReviewChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsRecaptchaChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsFirebaseChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsAppCheckChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsPlayIntegrityChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsInstallReferrerChecks(fingerprints: List<Fingerprint>, value: Boolean = true, required: Boolean = false): Int =
+    patchBooleanFingerprints(fingerprints, value, required)
+
+fun patchGmsLicenseChecks(fingerprints: List<Fingerprint>, successCode: Int = 0, required: Boolean = false): Int =
+    patchFingerprintsReturnInt(fingerprints, successCode, required)
+
+fun removeGoogleSignIn(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    removeGoogleLogin(fingerprints, required)
+
+fun removeGoogleAccountPicker(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    removeGoogleLogin(fingerprints, required)
+
+fun removeGooglePlayServicesDialogs(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removePlayServicesErrorDialog(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removePlayIntegrityCheck(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeRecaptcha(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleAds(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleAnalytics(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeCrashlytics(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeFirebaseInit(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGcmRegistration(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removePlayBillingRequirement(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removePlayLicenseCheck(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removePlayInstallReferrer(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removePlayStoreUpdateCheck(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeInAppReview(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removePlayStoreRatingPrompt(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleMapsRequirement(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleDriveRequirement(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleCastRequirement(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleNearbyRequirement(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleWearRequirement(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleConsentRequirement(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeGoogleCloudMessaging(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+fun removeFirebaseRemoteConfig(fingerprints: List<Fingerprint>, required: Boolean = false): Int =
+    patchFingerprintsSkip(fingerprints, required)
+
+/** Ersetzt Play-Store-URLs durch [newBase] (z.B. eigene App-Seite oder MicroG). */
+fun replaceGoogleMarketUrls(
+    newBase: String = "https://play.google.com/store/apps/details?id=",
+    fingerprint: Fingerprint? = null,
+): Int =
+    replaceStrings(
+        mapOf(
+            "market://details?id=" to newBase,
+            "https://play.google.com/store/apps/details?id=" to newBase,
+            "http://play.google.com/store/apps/details?id=" to newBase,
+        ),
+        fingerprint,
+    )
+
+/** Ersetzt Google-GMS-Intent-Actions durch den Paketpräfix [newPackage]. */
+fun replaceGmsIntentActions(
+    newPackage: String = GMSCORE_PACKAGE,
+    fingerprint: Fingerprint? = null,
+): Int =
+    replaceStrings(
+        mapOf(
+            "com.google.android.gms.common.SIGN_IN" to "$newPackage.common.SIGN_IN",
+            "com.google.android.gms.auth.api.signin.ACTION_GOOGLE_SIGN_IN" to "$newPackage.auth.api.signin.ACTION_GOOGLE_SIGN_IN",
+            "com.google.android.gms.location.LocationResult" to "$newPackage.location.LocationResult",
+        ),
+        fingerprint,
+    )
+
+/**
+ * Argument-Factory fuer [enableGmscorePatch]. Alle Werte werden hier gesetzt,
+ * der Patch selbst nimmt nur noch [bundle] und [args].
+ *
+ *     val args = gmsCoreArgs(
+ *         startFingerprints = listOf(fingerprintByName("works.jubilee.timetree.TimeTreeApplication", "onCreate", listOf())),
+ *         googleLoginFingerprints = listOf(fingerprintByName("com.example.app.LoginActivity", "signInWithGoogle")),
+ *         googleLoginAction = "replace",
+ *         replacePackagesInCode = true,
+ *         replaceGoogleTexts = true,
+ *     )
+ *     val gms = enableGmscorePatch(bundle = bundleGmsCorePatch(version = "5.1.0", download = true), args = args)
+ *     val noBundle = enableGmscorePatch(bundle = null, args = gmsCoreArgs(startFingerprints = listOf(...)))
+ */
+open class GmsCoreArgs(
+    val name: String = "Enable GmsCore",
+    val description: String = "Use GmsCore/MicroG as Google Play services replacement",
+    val default: Boolean = true,
+    val compatibility: Compatibility? = null,
+    val packageName: String = GMSCORE_PACKAGE,
+    val gmsPackageNames: List<String> = listOf("com.google.android.gms", "com.android.vending"),
+    val propertiesAsset: String = GMSCORE_PROPERTIES_ASSET,
+    val extraAssets: Map<String, ByteArray> = emptyMap(),
+    val extendExtension: Boolean = true,
+    val startFingerprints: List<Fingerprint> = emptyList(),
+    val startRequired: Boolean = false,
+    val availabilityFingerprints: List<Fingerprint> = gmsCoreAvailabilityFingerprints,
+    val successCode: Int = 0,
+    val patchAvailability: Boolean = true,
+    val availabilityRequired: Boolean = false,
+    val signatureFingerprints: List<Fingerprint> = emptyList(),
+    val patchSignatureChecks: Boolean = true,
+    val signatureValue: Boolean = true,
+    val signatureRequired: Boolean = false,
+    val packageCheckFingerprints: List<Fingerprint> = emptyList(),
+    val versionCheckFingerprints: List<Fingerprint> = emptyList(),
+    val accountCheckFingerprints: List<Fingerprint> = emptyList(),
+    val tokenCheckFingerprints: List<Fingerprint> = emptyList(),
+    val loginCheckFingerprints: List<Fingerprint> = emptyList(),
+    val safetyNetFingerprints: List<Fingerprint> = emptyList(),
+    val playIntegrityFingerprints: List<Fingerprint> = emptyList(),
+    val locationCheckFingerprints: List<Fingerprint> = emptyList(),
+    val billingCheckFingerprints: List<Fingerprint> = emptyList(),
+    val authCheckFingerprints: List<Fingerprint> = emptyList(),
+    val firebaseCheckFingerprints: List<Fingerprint> = emptyList(),
+    val adsCheckFingerprints: List<Fingerprint> = emptyList(),
+    val analyticsCheckFingerprints: List<Fingerprint> = emptyList(),
+    val crashlyticsCheckFingerprints: List<Fingerprint> = emptyList(),
+    val mapsCheckFingerprints: List<Fingerprint> = emptyList(),
+    val messagingCheckFingerprints: List<Fingerprint> = emptyList(),
+    val playStoreCheckFingerprints: List<Fingerprint> = emptyList(),
+    val updateCheckFingerprints: List<Fingerprint> = emptyList(),
+    val reviewCheckFingerprints: List<Fingerprint> = emptyList(),
+    val licenseCheckFingerprints: List<Fingerprint> = emptyList(),
+    val checksRequired: Boolean = false,
+    val googleLoginFingerprints: List<Fingerprint> = emptyList(),
+    val googleLoginAction: String = "remove",
+    val googleLoginJavaClass: String = GMS_CORE_JAVA,
+    val googleLoginJavaMethod: String = "loginWithGms",
+    val googleAccountCheckFingerprints: List<Fingerprint> = emptyList(),
+    val googleDependencyCheckFingerprints: List<Fingerprint> = emptyList(),
+    val replaceOldPackage: String = "com.google.android.gms",
+    val replaceNewPackage: String = GMSCORE_PACKAGE,
+    val replacePackagesInCode: Boolean = false,
+    val replacePackageFingerprint: Fingerprint? = null,
+    val replaceGoogleTexts: Boolean = false,
+    val googleTextReplacements: Map<String, String> = mapOf(
+        "Google Play services" to "MicroG services",
+        "Google Play Services" to "MicroG services",
+        "Google Play" to "MicroG",
+    ),
+    val textFingerprint: Fingerprint? = null,
+    val replaceMarketUrls: Boolean = false,
+    val marketUrlBase: String = "https://play.google.com/store/apps/details?id=",
+    val replaceIntentActions: Boolean = false,
+    val intentActionFingerprint: Fingerprint? = null,
+    val removeGoogleSignInFingerprints: List<Fingerprint> = emptyList(),
+    val removeGoogleAccountPickerFingerprints: List<Fingerprint> = emptyList(),
+    val removePlayServicesDialogFingerprints: List<Fingerprint> = emptyList(),
+    val removePlayIntegrityFingerprints: List<Fingerprint> = emptyList(),
+    val removeRecaptchaFingerprints: List<Fingerprint> = emptyList(),
+    val removeAdsFingerprints: List<Fingerprint> = emptyList(),
+    val removeAnalyticsFingerprints: List<Fingerprint> = emptyList(),
+    val removeCrashlyticsFingerprints: List<Fingerprint> = emptyList(),
+    val removeFirebaseInitFingerprints: List<Fingerprint> = emptyList(),
+    val removeGcmFingerprints: List<Fingerprint> = emptyList(),
+    val removeBillingFingerprints: List<Fingerprint> = emptyList(),
+    val removeLicenseFingerprints: List<Fingerprint> = emptyList(),
+    val removeInstallReferrerFingerprints: List<Fingerprint> = emptyList(),
+    val removeUpdateCheckFingerprints: List<Fingerprint> = emptyList(),
+    val removeInAppReviewFingerprints: List<Fingerprint> = emptyList(),
+    val removeRatingPromptFingerprints: List<Fingerprint> = emptyList(),
+    val removeMapsRequirementFingerprints: List<Fingerprint> = emptyList(),
+    val removeDriveRequirementFingerprints: List<Fingerprint> = emptyList(),
+    val removeCastRequirementFingerprints: List<Fingerprint> = emptyList(),
+    val removeNearbyRequirementFingerprints: List<Fingerprint> = emptyList(),
+    val removeWearRequirementFingerprints: List<Fingerprint> = emptyList(),
+    val removeConsentRequirementFingerprints: List<Fingerprint> = emptyList(),
+    val removeRemoteConfigFingerprints: List<Fingerprint> = emptyList(),
+    val removalRequired: Boolean = false,
+    val pairip: Boolean = false,
+    val pairipFieldTableName: String = "",
+    val pairipKeepLicenseCheck: Boolean = true,
+    val pairipKeepSignatureCheck: Boolean = true,
+    val pairipFixManifest: Boolean = false,
+    val onPatched: (() -> Unit)? = null,
+) {
+
+    fun copy(
+        name: String = this.name,
+        description: String = this.description,
+        default: Boolean = this.default,
+        compatibility: Compatibility? = this.compatibility,
+        packageName: String = this.packageName,
+        gmsPackageNames: List<String> = this.gmsPackageNames,
+        propertiesAsset: String = this.propertiesAsset,
+        extraAssets: Map<String, ByteArray> = this.extraAssets,
+        extendExtension: Boolean = this.extendExtension,
+        startFingerprints: List<Fingerprint> = this.startFingerprints,
+        startRequired: Boolean = this.startRequired,
+        availabilityFingerprints: List<Fingerprint> = this.availabilityFingerprints,
+        successCode: Int = this.successCode,
+        patchAvailability: Boolean = this.patchAvailability,
+        availabilityRequired: Boolean = this.availabilityRequired,
+        signatureFingerprints: List<Fingerprint> = this.signatureFingerprints,
+        patchSignatureChecks: Boolean = this.patchSignatureChecks,
+        signatureValue: Boolean = this.signatureValue,
+        signatureRequired: Boolean = this.signatureRequired,
+        packageCheckFingerprints: List<Fingerprint> = this.packageCheckFingerprints,
+        versionCheckFingerprints: List<Fingerprint> = this.versionCheckFingerprints,
+        accountCheckFingerprints: List<Fingerprint> = this.accountCheckFingerprints,
+        tokenCheckFingerprints: List<Fingerprint> = this.tokenCheckFingerprints,
+        loginCheckFingerprints: List<Fingerprint> = this.loginCheckFingerprints,
+        safetyNetFingerprints: List<Fingerprint> = this.safetyNetFingerprints,
+        playIntegrityFingerprints: List<Fingerprint> = this.playIntegrityFingerprints,
+        locationCheckFingerprints: List<Fingerprint> = this.locationCheckFingerprints,
+        billingCheckFingerprints: List<Fingerprint> = this.billingCheckFingerprints,
+        authCheckFingerprints: List<Fingerprint> = this.authCheckFingerprints,
+        firebaseCheckFingerprints: List<Fingerprint> = this.firebaseCheckFingerprints,
+        adsCheckFingerprints: List<Fingerprint> = this.adsCheckFingerprints,
+        analyticsCheckFingerprints: List<Fingerprint> = this.analyticsCheckFingerprints,
+        crashlyticsCheckFingerprints: List<Fingerprint> = this.crashlyticsCheckFingerprints,
+        mapsCheckFingerprints: List<Fingerprint> = this.mapsCheckFingerprints,
+        messagingCheckFingerprints: List<Fingerprint> = this.messagingCheckFingerprints,
+        playStoreCheckFingerprints: List<Fingerprint> = this.playStoreCheckFingerprints,
+        updateCheckFingerprints: List<Fingerprint> = this.updateCheckFingerprints,
+        reviewCheckFingerprints: List<Fingerprint> = this.reviewCheckFingerprints,
+        licenseCheckFingerprints: List<Fingerprint> = this.licenseCheckFingerprints,
+        checksRequired: Boolean = this.checksRequired,
+        googleLoginFingerprints: List<Fingerprint> = this.googleLoginFingerprints,
+        googleLoginAction: String = this.googleLoginAction,
+        googleLoginJavaClass: String = this.googleLoginJavaClass,
+        googleLoginJavaMethod: String = this.googleLoginJavaMethod,
+        googleAccountCheckFingerprints: List<Fingerprint> = this.googleAccountCheckFingerprints,
+        googleDependencyCheckFingerprints: List<Fingerprint> = this.googleDependencyCheckFingerprints,
+        replaceOldPackage: String = this.replaceOldPackage,
+        replaceNewPackage: String = this.replaceNewPackage,
+        replacePackagesInCode: Boolean = this.replacePackagesInCode,
+        replacePackageFingerprint: Fingerprint? = this.replacePackageFingerprint,
+        replaceGoogleTexts: Boolean = this.replaceGoogleTexts,
+        googleTextReplacements: Map<String, String> = this.googleTextReplacements,
+        textFingerprint: Fingerprint? = this.textFingerprint,
+        replaceMarketUrls: Boolean = this.replaceMarketUrls,
+        marketUrlBase: String = this.marketUrlBase,
+        replaceIntentActions: Boolean = this.replaceIntentActions,
+        intentActionFingerprint: Fingerprint? = this.intentActionFingerprint,
+        removeGoogleSignInFingerprints: List<Fingerprint> = this.removeGoogleSignInFingerprints,
+        removeGoogleAccountPickerFingerprints: List<Fingerprint> = this.removeGoogleAccountPickerFingerprints,
+        removePlayServicesDialogFingerprints: List<Fingerprint> = this.removePlayServicesDialogFingerprints,
+        removePlayIntegrityFingerprints: List<Fingerprint> = this.removePlayIntegrityFingerprints,
+        removeRecaptchaFingerprints: List<Fingerprint> = this.removeRecaptchaFingerprints,
+        removeAdsFingerprints: List<Fingerprint> = this.removeAdsFingerprints,
+        removeAnalyticsFingerprints: List<Fingerprint> = this.removeAnalyticsFingerprints,
+        removeCrashlyticsFingerprints: List<Fingerprint> = this.removeCrashlyticsFingerprints,
+        removeFirebaseInitFingerprints: List<Fingerprint> = this.removeFirebaseInitFingerprints,
+        removeGcmFingerprints: List<Fingerprint> = this.removeGcmFingerprints,
+        removeBillingFingerprints: List<Fingerprint> = this.removeBillingFingerprints,
+        removeLicenseFingerprints: List<Fingerprint> = this.removeLicenseFingerprints,
+        removeInstallReferrerFingerprints: List<Fingerprint> = this.removeInstallReferrerFingerprints,
+        removeUpdateCheckFingerprints: List<Fingerprint> = this.removeUpdateCheckFingerprints,
+        removeInAppReviewFingerprints: List<Fingerprint> = this.removeInAppReviewFingerprints,
+        removeRatingPromptFingerprints: List<Fingerprint> = this.removeRatingPromptFingerprints,
+        removeMapsRequirementFingerprints: List<Fingerprint> = this.removeMapsRequirementFingerprints,
+        removeDriveRequirementFingerprints: List<Fingerprint> = this.removeDriveRequirementFingerprints,
+        removeCastRequirementFingerprints: List<Fingerprint> = this.removeCastRequirementFingerprints,
+        removeNearbyRequirementFingerprints: List<Fingerprint> = this.removeNearbyRequirementFingerprints,
+        removeWearRequirementFingerprints: List<Fingerprint> = this.removeWearRequirementFingerprints,
+        removeConsentRequirementFingerprints: List<Fingerprint> = this.removeConsentRequirementFingerprints,
+        removeRemoteConfigFingerprints: List<Fingerprint> = this.removeRemoteConfigFingerprints,
+        removalRequired: Boolean = this.removalRequired,
+        pairip: Boolean = this.pairip,
+        pairipFieldTableName: String = this.pairipFieldTableName,
+        pairipKeepLicenseCheck: Boolean = this.pairipKeepLicenseCheck,
+        pairipKeepSignatureCheck: Boolean = this.pairipKeepSignatureCheck,
+        pairipFixManifest: Boolean = this.pairipFixManifest,
+        onPatched: (() -> Unit)? = this.onPatched,
+    ): GmsCoreArgs = GmsCoreArgs(
+        name = name,
+        description = description,
+        default = default,
+        compatibility = compatibility,
+        packageName = packageName,
+        gmsPackageNames = gmsPackageNames,
+        propertiesAsset = propertiesAsset,
+        extraAssets = extraAssets,
+        extendExtension = extendExtension,
+        startFingerprints = startFingerprints,
+        startRequired = startRequired,
+        availabilityFingerprints = availabilityFingerprints,
+        successCode = successCode,
+        patchAvailability = patchAvailability,
+        availabilityRequired = availabilityRequired,
+        signatureFingerprints = signatureFingerprints,
+        patchSignatureChecks = patchSignatureChecks,
+        signatureValue = signatureValue,
+        signatureRequired = signatureRequired,
+        packageCheckFingerprints = packageCheckFingerprints,
+        versionCheckFingerprints = versionCheckFingerprints,
+        accountCheckFingerprints = accountCheckFingerprints,
+        tokenCheckFingerprints = tokenCheckFingerprints,
+        loginCheckFingerprints = loginCheckFingerprints,
+        safetyNetFingerprints = safetyNetFingerprints,
+        playIntegrityFingerprints = playIntegrityFingerprints,
+        locationCheckFingerprints = locationCheckFingerprints,
+        billingCheckFingerprints = billingCheckFingerprints,
+        authCheckFingerprints = authCheckFingerprints,
+        firebaseCheckFingerprints = firebaseCheckFingerprints,
+        adsCheckFingerprints = adsCheckFingerprints,
+        analyticsCheckFingerprints = analyticsCheckFingerprints,
+        crashlyticsCheckFingerprints = crashlyticsCheckFingerprints,
+        mapsCheckFingerprints = mapsCheckFingerprints,
+        messagingCheckFingerprints = messagingCheckFingerprints,
+        playStoreCheckFingerprints = playStoreCheckFingerprints,
+        updateCheckFingerprints = updateCheckFingerprints,
+        reviewCheckFingerprints = reviewCheckFingerprints,
+        licenseCheckFingerprints = licenseCheckFingerprints,
+        checksRequired = checksRequired,
+        googleLoginFingerprints = googleLoginFingerprints,
+        googleLoginAction = googleLoginAction,
+        googleLoginJavaClass = googleLoginJavaClass,
+        googleLoginJavaMethod = googleLoginJavaMethod,
+        googleAccountCheckFingerprints = googleAccountCheckFingerprints,
+        googleDependencyCheckFingerprints = googleDependencyCheckFingerprints,
+        replaceOldPackage = replaceOldPackage,
+        replaceNewPackage = replaceNewPackage,
+        replacePackagesInCode = replacePackagesInCode,
+        replacePackageFingerprint = replacePackageFingerprint,
+        replaceGoogleTexts = replaceGoogleTexts,
+        googleTextReplacements = googleTextReplacements,
+        textFingerprint = textFingerprint,
+        replaceMarketUrls = replaceMarketUrls,
+        marketUrlBase = marketUrlBase,
+        replaceIntentActions = replaceIntentActions,
+        intentActionFingerprint = intentActionFingerprint,
+        removeGoogleSignInFingerprints = removeGoogleSignInFingerprints,
+        removeGoogleAccountPickerFingerprints = removeGoogleAccountPickerFingerprints,
+        removePlayServicesDialogFingerprints = removePlayServicesDialogFingerprints,
+        removePlayIntegrityFingerprints = removePlayIntegrityFingerprints,
+        removeRecaptchaFingerprints = removeRecaptchaFingerprints,
+        removeAdsFingerprints = removeAdsFingerprints,
+        removeAnalyticsFingerprints = removeAnalyticsFingerprints,
+        removeCrashlyticsFingerprints = removeCrashlyticsFingerprints,
+        removeFirebaseInitFingerprints = removeFirebaseInitFingerprints,
+        removeGcmFingerprints = removeGcmFingerprints,
+        removeBillingFingerprints = removeBillingFingerprints,
+        removeLicenseFingerprints = removeLicenseFingerprints,
+        removeInstallReferrerFingerprints = removeInstallReferrerFingerprints,
+        removeUpdateCheckFingerprints = removeUpdateCheckFingerprints,
+        removeInAppReviewFingerprints = removeInAppReviewFingerprints,
+        removeRatingPromptFingerprints = removeRatingPromptFingerprints,
+        removeMapsRequirementFingerprints = removeMapsRequirementFingerprints,
+        removeDriveRequirementFingerprints = removeDriveRequirementFingerprints,
+        removeCastRequirementFingerprints = removeCastRequirementFingerprints,
+        removeNearbyRequirementFingerprints = removeNearbyRequirementFingerprints,
+        removeWearRequirementFingerprints = removeWearRequirementFingerprints,
+        removeConsentRequirementFingerprints = removeConsentRequirementFingerprints,
+        removeRemoteConfigFingerprints = removeRemoteConfigFingerprints,
+        removalRequired = removalRequired,
+        pairip = pairip,
+        pairipFieldTableName = pairipFieldTableName,
+        pairipKeepLicenseCheck = pairipKeepLicenseCheck,
+        pairipKeepSignatureCheck = pairipKeepSignatureCheck,
+        pairipFixManifest = pairipFixManifest,
+        onPatched = onPatched,
+    )
+}
+
+/** Fabrik fuer [GmsCoreArgs]. Als Wert und als Funktion nutzbar. */
+class GmsCoreArgsFactory : GmsCoreArgs() {
+    operator fun invoke(
+        name: String = "Enable GmsCore",
+        description: String = "Use GmsCore/MicroG as Google Play services replacement",
+        default: Boolean = true,
+        compatibility: Compatibility? = null,
+        packageName: String = GMSCORE_PACKAGE,
+        gmsPackageNames: List<String> = listOf("com.google.android.gms", "com.android.vending"),
+        propertiesAsset: String = GMSCORE_PROPERTIES_ASSET,
+        extraAssets: Map<String, ByteArray> = emptyMap(),
+        extendExtension: Boolean = true,
+        startFingerprints: List<Fingerprint> = emptyList(),
+        startRequired: Boolean = false,
+        availabilityFingerprints: List<Fingerprint> = gmsCoreAvailabilityFingerprints,
+        successCode: Int = 0,
+        patchAvailability: Boolean = true,
+        availabilityRequired: Boolean = false,
+        signatureFingerprints: List<Fingerprint> = emptyList(),
+        patchSignatureChecks: Boolean = true,
+        signatureValue: Boolean = true,
+        signatureRequired: Boolean = false,
+        packageCheckFingerprints: List<Fingerprint> = emptyList(),
+        versionCheckFingerprints: List<Fingerprint> = emptyList(),
+        accountCheckFingerprints: List<Fingerprint> = emptyList(),
+        tokenCheckFingerprints: List<Fingerprint> = emptyList(),
+        loginCheckFingerprints: List<Fingerprint> = emptyList(),
+        safetyNetFingerprints: List<Fingerprint> = emptyList(),
+        playIntegrityFingerprints: List<Fingerprint> = emptyList(),
+        locationCheckFingerprints: List<Fingerprint> = emptyList(),
+        billingCheckFingerprints: List<Fingerprint> = emptyList(),
+        authCheckFingerprints: List<Fingerprint> = emptyList(),
+        firebaseCheckFingerprints: List<Fingerprint> = emptyList(),
+        adsCheckFingerprints: List<Fingerprint> = emptyList(),
+        analyticsCheckFingerprints: List<Fingerprint> = emptyList(),
+        crashlyticsCheckFingerprints: List<Fingerprint> = emptyList(),
+        mapsCheckFingerprints: List<Fingerprint> = emptyList(),
+        messagingCheckFingerprints: List<Fingerprint> = emptyList(),
+        playStoreCheckFingerprints: List<Fingerprint> = emptyList(),
+        updateCheckFingerprints: List<Fingerprint> = emptyList(),
+        reviewCheckFingerprints: List<Fingerprint> = emptyList(),
+        licenseCheckFingerprints: List<Fingerprint> = emptyList(),
+        checksRequired: Boolean = false,
+        googleLoginFingerprints: List<Fingerprint> = emptyList(),
+        googleLoginAction: String = "remove",
+        googleLoginJavaClass: String = GMS_CORE_JAVA,
+        googleLoginJavaMethod: String = "loginWithGms",
+        googleAccountCheckFingerprints: List<Fingerprint> = emptyList(),
+        googleDependencyCheckFingerprints: List<Fingerprint> = emptyList(),
+        replaceOldPackage: String = "com.google.android.gms",
+        replaceNewPackage: String = GMSCORE_PACKAGE,
+        replacePackagesInCode: Boolean = false,
+        replacePackageFingerprint: Fingerprint? = null,
+        replaceGoogleTexts: Boolean = false,
+        googleTextReplacements: Map<String, String> = mapOf(
+            "Google Play services" to "MicroG services",
+            "Google Play Services" to "MicroG services",
+            "Google Play" to "MicroG",
+        ),
+        textFingerprint: Fingerprint? = null,
+        replaceMarketUrls: Boolean = false,
+        marketUrlBase: String = "https://play.google.com/store/apps/details?id=",
+        replaceIntentActions: Boolean = false,
+        intentActionFingerprint: Fingerprint? = null,
+        removeGoogleSignInFingerprints: List<Fingerprint> = emptyList(),
+        removeGoogleAccountPickerFingerprints: List<Fingerprint> = emptyList(),
+        removePlayServicesDialogFingerprints: List<Fingerprint> = emptyList(),
+        removePlayIntegrityFingerprints: List<Fingerprint> = emptyList(),
+        removeRecaptchaFingerprints: List<Fingerprint> = emptyList(),
+        removeAdsFingerprints: List<Fingerprint> = emptyList(),
+        removeAnalyticsFingerprints: List<Fingerprint> = emptyList(),
+        removeCrashlyticsFingerprints: List<Fingerprint> = emptyList(),
+        removeFirebaseInitFingerprints: List<Fingerprint> = emptyList(),
+        removeGcmFingerprints: List<Fingerprint> = emptyList(),
+        removeBillingFingerprints: List<Fingerprint> = emptyList(),
+        removeLicenseFingerprints: List<Fingerprint> = emptyList(),
+        removeInstallReferrerFingerprints: List<Fingerprint> = emptyList(),
+        removeUpdateCheckFingerprints: List<Fingerprint> = emptyList(),
+        removeInAppReviewFingerprints: List<Fingerprint> = emptyList(),
+        removeRatingPromptFingerprints: List<Fingerprint> = emptyList(),
+        removeMapsRequirementFingerprints: List<Fingerprint> = emptyList(),
+        removeDriveRequirementFingerprints: List<Fingerprint> = emptyList(),
+        removeCastRequirementFingerprints: List<Fingerprint> = emptyList(),
+        removeNearbyRequirementFingerprints: List<Fingerprint> = emptyList(),
+        removeWearRequirementFingerprints: List<Fingerprint> = emptyList(),
+        removeConsentRequirementFingerprints: List<Fingerprint> = emptyList(),
+        removeRemoteConfigFingerprints: List<Fingerprint> = emptyList(),
+        removalRequired: Boolean = false,
+        pairip: Boolean = false,
+        pairipFieldTableName: String = "",
+        pairipKeepLicenseCheck: Boolean = true,
+        pairipKeepSignatureCheck: Boolean = true,
+        pairipFixManifest: Boolean = false,
+        onPatched: (() -> Unit)? = null,
+    ): GmsCoreArgs = GmsCoreArgs(
+        name = name,
+        description = description,
+        default = default,
+        compatibility = compatibility,
+        packageName = packageName,
+        gmsPackageNames = gmsPackageNames,
+        propertiesAsset = propertiesAsset,
+        extraAssets = extraAssets,
+        extendExtension = extendExtension,
+        startFingerprints = startFingerprints,
+        startRequired = startRequired,
+        availabilityFingerprints = availabilityFingerprints,
+        successCode = successCode,
+        patchAvailability = patchAvailability,
+        availabilityRequired = availabilityRequired,
+        signatureFingerprints = signatureFingerprints,
+        patchSignatureChecks = patchSignatureChecks,
+        signatureValue = signatureValue,
+        signatureRequired = signatureRequired,
+        packageCheckFingerprints = packageCheckFingerprints,
+        versionCheckFingerprints = versionCheckFingerprints,
+        accountCheckFingerprints = accountCheckFingerprints,
+        tokenCheckFingerprints = tokenCheckFingerprints,
+        loginCheckFingerprints = loginCheckFingerprints,
+        safetyNetFingerprints = safetyNetFingerprints,
+        playIntegrityFingerprints = playIntegrityFingerprints,
+        locationCheckFingerprints = locationCheckFingerprints,
+        billingCheckFingerprints = billingCheckFingerprints,
+        authCheckFingerprints = authCheckFingerprints,
+        firebaseCheckFingerprints = firebaseCheckFingerprints,
+        adsCheckFingerprints = adsCheckFingerprints,
+        analyticsCheckFingerprints = analyticsCheckFingerprints,
+        crashlyticsCheckFingerprints = crashlyticsCheckFingerprints,
+        mapsCheckFingerprints = mapsCheckFingerprints,
+        messagingCheckFingerprints = messagingCheckFingerprints,
+        playStoreCheckFingerprints = playStoreCheckFingerprints,
+        updateCheckFingerprints = updateCheckFingerprints,
+        reviewCheckFingerprints = reviewCheckFingerprints,
+        licenseCheckFingerprints = licenseCheckFingerprints,
+        checksRequired = checksRequired,
+        googleLoginFingerprints = googleLoginFingerprints,
+        googleLoginAction = googleLoginAction,
+        googleLoginJavaClass = googleLoginJavaClass,
+        googleLoginJavaMethod = googleLoginJavaMethod,
+        googleAccountCheckFingerprints = googleAccountCheckFingerprints,
+        googleDependencyCheckFingerprints = googleDependencyCheckFingerprints,
+        replaceOldPackage = replaceOldPackage,
+        replaceNewPackage = replaceNewPackage,
+        replacePackagesInCode = replacePackagesInCode,
+        replacePackageFingerprint = replacePackageFingerprint,
+        replaceGoogleTexts = replaceGoogleTexts,
+        googleTextReplacements = googleTextReplacements,
+        textFingerprint = textFingerprint,
+        replaceMarketUrls = replaceMarketUrls,
+        marketUrlBase = marketUrlBase,
+        replaceIntentActions = replaceIntentActions,
+        intentActionFingerprint = intentActionFingerprint,
+        removeGoogleSignInFingerprints = removeGoogleSignInFingerprints,
+        removeGoogleAccountPickerFingerprints = removeGoogleAccountPickerFingerprints,
+        removePlayServicesDialogFingerprints = removePlayServicesDialogFingerprints,
+        removePlayIntegrityFingerprints = removePlayIntegrityFingerprints,
+        removeRecaptchaFingerprints = removeRecaptchaFingerprints,
+        removeAdsFingerprints = removeAdsFingerprints,
+        removeAnalyticsFingerprints = removeAnalyticsFingerprints,
+        removeCrashlyticsFingerprints = removeCrashlyticsFingerprints,
+        removeFirebaseInitFingerprints = removeFirebaseInitFingerprints,
+        removeGcmFingerprints = removeGcmFingerprints,
+        removeBillingFingerprints = removeBillingFingerprints,
+        removeLicenseFingerprints = removeLicenseFingerprints,
+        removeInstallReferrerFingerprints = removeInstallReferrerFingerprints,
+        removeUpdateCheckFingerprints = removeUpdateCheckFingerprints,
+        removeInAppReviewFingerprints = removeInAppReviewFingerprints,
+        removeRatingPromptFingerprints = removeRatingPromptFingerprints,
+        removeMapsRequirementFingerprints = removeMapsRequirementFingerprints,
+        removeDriveRequirementFingerprints = removeDriveRequirementFingerprints,
+        removeCastRequirementFingerprints = removeCastRequirementFingerprints,
+        removeNearbyRequirementFingerprints = removeNearbyRequirementFingerprints,
+        removeWearRequirementFingerprints = removeWearRequirementFingerprints,
+        removeConsentRequirementFingerprints = removeConsentRequirementFingerprints,
+        removeRemoteConfigFingerprints = removeRemoteConfigFingerprints,
+        removalRequired = removalRequired,
+        pairip = pairip,
+        pairipFieldTableName = pairipFieldTableName,
+        pairipKeepLicenseCheck = pairipKeepLicenseCheck,
+        pairipKeepSignatureCheck = pairipKeepSignatureCheck,
+        pairipFixManifest = pairipFixManifest,
+        onPatched = onPatched,
+    )
+}
+
+val gmsCoreArgs: GmsCoreArgsFactory = GmsCoreArgsFactory()
+
+/** Fertige Default-Konstante für [enableGmscorePatch]. Einzelne Werte mit `.copy(...)` ändern. */
+val GMS_CORE_ARGS: GmsCoreArgs = gmsCoreArgs()
+
+
+/** Grosser generischer Patch mit genau zwei Parametern: [bundle] und [args]. */
+fun enableGmscorePatch(
+    bundle: BundledApk? = null,
+    args: GmsCoreArgs = GmsCoreArgs(),
+) = patch(name = args.name, description = args.description, default = args.default) {
+    if (args.compatibility != null) compatibleWith(args.compatibility)
+    if (args.extendExtension) extendWith("extensions/extension.mpe")
+    if (args.pairip) dependsOn(pairipMergeDexPatch)
+    execute {
+        val effective = (bundle ?: bundleGmsCorePatch).copy(
+            packageName = args.packageName,
+            installOnStart = false,
+        )
+        if (bundle != null) {
+            val embedded = bundleGmsCoreApk(effective, bundle.assetPath)
+            if (!embedded && !bundle.optional) {
+                error("${bundle.name} konnte nicht eingebettet werden")
+            }
+        } else {
+            log("Kein GmsCore-Bundle angegeben: Extension prüft installiertes GmsCore oder öffnet die Downloadseite")
+        }
+        writeBundledProperties(effective, args.propertiesAsset)
+        args.extraAssets.forEach { (path, bytes) -> writeAsset(path, bytes) }
+
+        if (args.startFingerprints.isNotEmpty()) {
+            hookGmsCore(args.startFingerprints, "ensureGmsCore", required = args.startRequired)
+        }
+        if (args.pairip && isPairipPresent()) {
+            neutralizePairipChecks()
+            applyPairipRemoval(
+                fieldTableName = args.pairipFieldTableName.ifBlank { null },
+                keepLicenseCheck = args.pairipKeepLicenseCheck,
+                keepSignatureCheck = args.pairipKeepSignatureCheck,
+                fixManifest = args.pairipFixManifest,
+            )
+        }
+
+        if (args.patchAvailability) {
+            patchGmsCoreAvailability(args.availabilityFingerprints, args.successCode, args.availabilityRequired)
+        }
+        if (args.patchSignatureChecks && args.signatureFingerprints.isNotEmpty()) {
+            patchGmsSignatureChecks(args.signatureFingerprints, args.signatureValue, args.signatureRequired)
+        }
+        if (args.packageCheckFingerprints.isNotEmpty()) {
+            patchGmsPackageChecks(args.packageCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.versionCheckFingerprints.isNotEmpty()) {
+            patchGmsVersionChecks(args.versionCheckFingerprints, args.successCode, args.checksRequired)
+        }
+        if (args.accountCheckFingerprints.isNotEmpty()) {
+            patchGmsAccountChecks(args.accountCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.tokenCheckFingerprints.isNotEmpty()) {
+            patchGmsTokenChecks(args.tokenCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.loginCheckFingerprints.isNotEmpty()) {
+            patchGmsLoginChecks(args.loginCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.safetyNetFingerprints.isNotEmpty()) {
+            patchGmsSafetyNetChecks(args.safetyNetFingerprints, true, args.checksRequired)
+        }
+        if (args.playIntegrityFingerprints.isNotEmpty()) {
+            patchGmsPlayIntegrityChecks(args.playIntegrityFingerprints, true, args.checksRequired)
+        }
+        if (args.locationCheckFingerprints.isNotEmpty()) {
+            patchGmsLocationChecks(args.locationCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.billingCheckFingerprints.isNotEmpty()) {
+            patchGmsBillingChecks(args.billingCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.authCheckFingerprints.isNotEmpty()) {
+            patchGmsAuthChecks(args.authCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.firebaseCheckFingerprints.isNotEmpty()) {
+            patchGmsFirebaseChecks(args.firebaseCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.adsCheckFingerprints.isNotEmpty()) {
+            patchGmsAdsChecks(args.adsCheckFingerprints, false, args.checksRequired)
+        }
+        if (args.analyticsCheckFingerprints.isNotEmpty()) {
+            patchGmsAnalyticsChecks(args.analyticsCheckFingerprints, false, args.checksRequired)
+        }
+        if (args.crashlyticsCheckFingerprints.isNotEmpty()) {
+            patchGmsCrashlyticsChecks(args.crashlyticsCheckFingerprints, false, args.checksRequired)
+        }
+        if (args.mapsCheckFingerprints.isNotEmpty()) {
+            patchGmsMapsChecks(args.mapsCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.messagingCheckFingerprints.isNotEmpty()) {
+            patchGmsMessagingChecks(args.messagingCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.playStoreCheckFingerprints.isNotEmpty()) {
+            patchGmsPlayStoreChecks(args.playStoreCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.updateCheckFingerprints.isNotEmpty()) {
+            patchGmsUpdateChecks(args.updateCheckFingerprints, false, args.checksRequired)
+        }
+        if (args.reviewCheckFingerprints.isNotEmpty()) {
+            patchGmsReviewChecks(args.reviewCheckFingerprints, true, args.checksRequired)
+        }
+        if (args.licenseCheckFingerprints.isNotEmpty()) {
+            patchGmsLicenseChecks(args.licenseCheckFingerprints, args.successCode, args.checksRequired)
+        }
+
+        if (args.googleLoginFingerprints.isNotEmpty()) {
+            when (args.googleLoginAction) {
+                "remove" -> removeGoogleLogin(args.googleLoginFingerprints, args.checksRequired)
+                "replace" -> replaceGoogleLoginWithGms(
+                    args.googleLoginFingerprints, args.googleLoginJavaClass, args.googleLoginJavaMethod, args.checksRequired
+                )
+                "hook" -> patchFingerprintsRunBefore(
+                    args.googleLoginFingerprints, args.googleLoginJavaClass, args.googleLoginJavaMethod, args.checksRequired
+                )
+                "none" -> log("Google-Login nicht gepatcht (Action none)")
+                else -> error("Unbekannte googleLoginAction: ${args.googleLoginAction}")
+            }
+        }
+        if (args.googleAccountCheckFingerprints.isNotEmpty()) {
+            removeGoogleAccountRequirements(args.googleAccountCheckFingerprints, args.checksRequired)
+        }
+        if (args.googleDependencyCheckFingerprints.isNotEmpty()) {
+            removeGoogleDependencyChecks(args.googleDependencyCheckFingerprints, args.checksRequired)
+        }
+        if (args.replacePackagesInCode) {
+            replaceGooglePackageNames(args.replaceOldPackage, args.replaceNewPackage, args.replacePackageFingerprint)
+        }
+        if (args.replaceGoogleTexts) {
+            replaceGooglePlayServicesStrings(args.googleTextReplacements, args.textFingerprint)
+        }
+        if (args.replaceMarketUrls) {
+            replaceGoogleMarketUrls(args.marketUrlBase, args.textFingerprint)
+        }
+        if (args.replaceIntentActions) {
+            replaceGmsIntentActions(args.replaceNewPackage, args.intentActionFingerprint)
+        }
+
+        removeGoogleSignIn(args.removeGoogleSignInFingerprints, args.removalRequired)
+        removeGoogleAccountPicker(args.removeGoogleAccountPickerFingerprints, args.removalRequired)
+        removeGooglePlayServicesDialogs(args.removePlayServicesDialogFingerprints, args.removalRequired)
+        removePlayIntegrityCheck(args.removePlayIntegrityFingerprints, args.removalRequired)
+        removeRecaptcha(args.removeRecaptchaFingerprints, args.removalRequired)
+        removeGoogleAds(args.removeAdsFingerprints, args.removalRequired)
+        removeGoogleAnalytics(args.removeAnalyticsFingerprints, args.removalRequired)
+        removeCrashlytics(args.removeCrashlyticsFingerprints, args.removalRequired)
+        removeFirebaseInit(args.removeFirebaseInitFingerprints, args.removalRequired)
+        removeGoogleCloudMessaging(args.removeGcmFingerprints, args.removalRequired)
+        removePlayBillingRequirement(args.removeBillingFingerprints, args.removalRequired)
+        removePlayLicenseCheck(args.removeLicenseFingerprints, args.removalRequired)
+        removePlayInstallReferrer(args.removeInstallReferrerFingerprints, args.removalRequired)
+        removePlayStoreUpdateCheck(args.removeUpdateCheckFingerprints, args.removalRequired)
+        removeInAppReview(args.removeInAppReviewFingerprints, args.removalRequired)
+        removePlayStoreRatingPrompt(args.removeRatingPromptFingerprints, args.removalRequired)
+        removeGoogleMapsRequirement(args.removeMapsRequirementFingerprints, args.removalRequired)
+        removeGoogleDriveRequirement(args.removeDriveRequirementFingerprints, args.removalRequired)
+        removeGoogleCastRequirement(args.removeCastRequirementFingerprints, args.removalRequired)
+        removeGoogleNearbyRequirement(args.removeNearbyRequirementFingerprints, args.removalRequired)
+        removeGoogleWearRequirement(args.removeWearRequirementFingerprints, args.removalRequired)
+        removeGoogleConsentRequirement(args.removeConsentRequirementFingerprints, args.removalRequired)
+        removeFirebaseRemoteConfig(args.removeRemoteConfigFingerprints, args.removalRequired)
+
+        args.onPatched?.invoke()
+    }
 }
