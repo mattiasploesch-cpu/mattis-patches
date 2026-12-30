@@ -188,7 +188,7 @@ public final class GmsCoreSupport {
      * No bundle: check installed GmsCore; if missing, open the ReVanced GmsCore
      * download page and close the app.
      */
-    public static void ensureGmsCore(Context context) {
+    private static void ensureGmsCoreInternal(Context context) {
         if (context == null) {
             return;
         }
@@ -202,8 +202,8 @@ public final class GmsCoreSupport {
         finishApp();
     }
 
-    /** No-arg variant for hooks. */
+    /** Single public static hook named ensureGmsCore. */
     public static void ensureGmsCore() {
-        ensureGmsCore(currentApplication());
+        ensureGmsCoreInternal(currentApplication());
     }
 }

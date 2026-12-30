@@ -125,7 +125,7 @@ fun fingerprintByName(
  *     val test = fingerprintByText("Checking for update", returnType = "void")
  */
 fun fingerprintByText(vararg texts: String, returnType: String? = null): Fingerprint {
-    require(texts.isNotEmpty()) { "Mindestens ein Text nötig" }
+    require(texts.isNotEmpty()) { "At least one text is required" }
     return Fingerprint(
         returnType = returnType?.let(::toType),
         filters = texts.map { string(it) },
@@ -152,7 +152,7 @@ fun fingerprintByCall(className: String, methodName: String) = Fingerprint(
  */
 fun showMatches(fingerprint: Fingerprint): Int {
     val matches = fingerprint.matchAllOrNull().orEmpty()
-    log("${matches.size} Treffer")
+    log("${matches.size} matches")
     matches.forEach {
         val method = it.originalMethod
         log(
@@ -165,7 +165,7 @@ fun showMatches(fingerprint: Fingerprint): Int {
 
 /** Zeigt alle Methoden einer Klasse, z.B. showMethods("com.example.app.Home"). */
 fun showMethods(className: String) {
-    val clazz = classDefByOrNull(toType(className)) ?: error("Klasse nicht gefunden: $className")
+    val clazz = classDefByOrNull(toType(className)) ?: error("Class not found: $className")
     clazz.methods.forEach { method ->
         val params = method.parameterTypes.joinToString { javaName(it.toString()) }
         log("${javaName(method.returnType)} ${method.name}($params)")
@@ -254,7 +254,7 @@ private fun fixedResult(
     }
     method.addInstructions(0, smali)
     fingerprint.clearMatch()
-    log("geändert: ${method.name}")
+    log("changed: ${method.name}")
 }
 
 /* =====================================================================
@@ -300,7 +300,7 @@ fun replaceWithJava(fingerprint: Fingerprint, javaClass: String, javaMethod: Str
     }
     method.addInstructions(0, "$call\n$end")
     fingerprint.clearMatch()
-    log("ersetzt: ${method.name} -> $javaClass.$javaMethod")
+    log("replaced: ${method.name} -> $javaClass.$javaMethod")
 }
 
 /**
@@ -394,7 +394,7 @@ fun replaceString(oldText: String, newText: String, fingerprint: Fingerprint? = 
  *     replaceStringPart("http://old.example.com", "https://new.example.com")
  */
 fun replaceStringPart(part: String, replacement: String, fingerprint: Fingerprint? = null): Int {
-    require(part.isNotEmpty()) { "part darf nicht leer sein" }
+    require(part.isNotEmpty()) { "part must not be empty" }
     return transformStrings(fingerprint) { it.replace(part, replacement) }
 }
 
@@ -440,7 +440,7 @@ fun findStrings(part: String): List<String> {
         }
     }
     hits.forEach(::log)
-    log("${hits.size} Fundstellen für '$part'")
+    log("${hits.size} occurrences for '$part'")
     return hits
 }
 
@@ -488,7 +488,7 @@ private fun transformStrings(
     }
     fingerprint?.clearMatch()
     check(changed > 0) { "Kein passender Text im Code gefunden (Tipp: findStrings)" }
-    log("Texte im Code geändert: $changed")
+    log("strings changed in code: $changed")
     return changed
 }
 
@@ -509,7 +509,7 @@ fun logAdLoadCalls() = classDefForEach { clazz ->
         method.implementation?.instructions?.forEach {
             val call = (it as? ReferenceInstruction)?.reference as? MethodReference
             if (call != null && call.definingClass in adClasses && call.name in setOf("load", "loadAd")) {
-                log("Werbung: ${javaName(clazz.type)}.${method.name} ruft ${call.name} auf")
+                log("ads: ${javaName(clazz.type)}.${method.name} calls ${call.name}")
             }
         }
     }
@@ -540,7 +540,7 @@ fun removeInterstitialLoading(): Int {
         }
     }
     fingerprint.clearMatch()
-    log("Interstitial-Ladeaufrufe entfernt: $removed")
+    log("interstitial load calls removed: $removed")
     return removed
 }
 
@@ -586,7 +586,7 @@ fun setText(key: String, newText: String, vararg languages: String): Int {
         }
     }
     check(changed > 0) { "Kein Text mit dem Namen '$key' gefunden" }
-    log("setText($key): $changed Änderung(en)")
+    log("setText($key): $changed change(s)")
     return changed
 }
 
@@ -597,7 +597,7 @@ fun setText(key: String, newText: String, vararg languages: String): Int {
  */
 fun writeFile(path: String, content: String) {
     resourceFile(path, false).writeText(content)
-    log("geschrieben: $path")
+    log("written: $path")
 }
 
 /**
@@ -607,7 +607,7 @@ fun writeFile(path: String, content: String) {
  */
 fun deleteFile(path: String) {
     deleteResource(path)
-    log("gelöscht: $path")
+    log("deleted: $path")
 }
 
 /**
@@ -619,7 +619,7 @@ fun copyFile(source: String, target: String) {
     val input = resourceFile(source)
     check(input.exists()) { "Datei nicht gefunden: $source" }
     resourceFile(target, false).writeBytes(input.readBytes())
-    log("kopiert: $source -> $target")
+    log("copied: $source -> $target")
 }
 
 /**
@@ -628,7 +628,7 @@ fun copyFile(source: String, target: String) {
  *     listFiles("assets/", ".json")
  */
 fun listFiles(prefix: String = "", suffix: String = ""): List<String> =
-    listApkEntries(prefix).filter { it.endsWith(suffix) }.onEach { log("Datei: $it") }
+    listApkEntries(prefix).filter { it.endsWith(suffix) }.onEach { log("file: $it") }
 
 /**
  * Überschreibt alle Dateien unter `res/`, die so heißen.
@@ -670,10 +670,10 @@ fun setTextAll(key: String, value: String): Int {
  *     setTexts("test", "test1", "de,de-rAT,en")
  */
 fun setTexts(oldText: String, newText: String, languages: String): Int {
-    require(oldText.isNotEmpty()) { "oldText darf nicht leer sein" }
+    require(oldText.isNotEmpty()) { "oldText must not be empty" }
     val paths = languagePaths(languages)
-    require(paths.isNotEmpty()) { "Keine Sprache angegeben" }
-    paths.filterNot { resourceFile(it).exists() }.forEach { log("Sprachdatei fehlt: $it") }
+    require(paths.isNotEmpty()) { "No language specified" }
+    paths.filterNot { resourceFile(it).exists() }.forEach { log("language file missing: $it") }
     return editStrings(paths, null) { replaceInValue(it, oldText, newText) }
 }
 
@@ -683,7 +683,7 @@ fun setTexts(oldText: String, newText: String, languages: String): Int {
  *     setTextsAll("test", "test1")
  */
 fun setTextsAll(oldText: String, newText: String): Int {
-    require(oldText.isNotEmpty()) { "oldText darf nicht leer sein" }
+    require(oldText.isNotEmpty()) { "oldText must not be empty" }
     return editStrings(allStringFiles(), null) { replaceInValue(it, oldText, newText) }
 }
 
@@ -736,7 +736,7 @@ private fun editStrings(paths: List<String>, key: String?, transform: (String) -
         }
     }
     check(changed > 0) { "Nichts geändert: kein passender Eintrag in ${paths.size} Datei(en)" }
-    log("strings.xml: $changed Eintrag/Einträge geändert")
+    log("strings.xml: $changed entry/entries changed")
     return changed
 }
 
@@ -817,12 +817,12 @@ private class JavaMethod(val reference: String, val parameters: List<String>, va
 private fun findJavaMethod(javaClass: String, javaMethod: String): JavaMethod {
     val type = toType(javaClass)
     val clazz = classDefByOrNull(type)
-        ?: error("Java-Klasse $javaClass fehlt. extendWith(...) vergessen?")
+        ?: error("Java class $javaClass is missing. Did you forget extendWith(...)?")
     val method = clazz.methods.singleOrNull {
         it.name == javaMethod &&
                 AccessFlags.STATIC.isSet(it.accessFlags) &&
                 AccessFlags.PUBLIC.isSet(it.accessFlags)
-    } ?: error("$javaClass braucht genau eine 'public static' Methode namens $javaMethod")
+    } ?: error("$javaClass requires exactly one 'public static' method named $javaMethod")
     val params = method.parameterTypes.map { it.toString() }
     return JavaMethod(
         "$type->$javaMethod(${params.joinToString("")})${method.returnType}",
@@ -1036,7 +1036,7 @@ fun patchBooleanFingerprints(
     fingerprints.forEach { fingerprint ->
         val matches = fingerprint.matchAllOrNull().orEmpty()
         if (matches.isEmpty() && required) {
-            error("Fingerprint nicht gefunden: $fingerprint")
+            error("Fingerprint not found: $fingerprint")
         }
         matches.forEach { match ->
             val method = match.method
@@ -1045,7 +1045,7 @@ fun patchBooleanFingerprints(
                 patched++
                 log("boolean gepatcht ($value): ${method.name}")
             } else {
-                log("übersprungen (kein boolean): ${method.name}")
+                log("skipped (not boolean): ${method.name}")
             }
         }
         fingerprint.clearMatch()
@@ -1067,7 +1067,7 @@ fun patchGmsCoreAvailability(
     fingerprints.forEach { fingerprint ->
         val matches = fingerprint.matchAllOrNull().orEmpty()
         if (matches.isEmpty() && required) {
-            error("GMS-Fingerprint nicht gefunden: $fingerprint")
+            error("GMS fingerprint not found: $fingerprint")
         }
         matches.forEach { match ->
             val method = match.method
@@ -1076,16 +1076,16 @@ fun patchGmsCoreAvailability(
                 "Z" -> method.addInstructions(0, "const/4 v0, 0x1\nreturn v0")
                 "J" -> method.addInstructions(0, "const-wide/16 v0, $successCode\nreturn-wide v0")
                 else -> {
-                    log("übersprungen (Rückgabetyp ${method.returnType}): ${method.name}")
+                    log("skipped (return type ${method.returnType}): ${method.name}")
                     return@forEach
                 }
             }
             patched++
-            log("GMS-Verfügbarkeit gepatcht: ${method.name} (${method.returnType})")
+            log("GMS availability patched: ${method.name} (${method.returnType})")
         }
         fingerprint.clearMatch()
     }
-    log("GMS-Verfügbarkeit: $patched Methode(n) gepatcht")
+    log("GMS availability: patched $patched method(s)")
     return patched
 }
 
@@ -1113,12 +1113,12 @@ private fun downloadBytes(url: String, timeoutMs: Int = 60000, maxRedirects: Int
             val code = connection.responseCode
             if (code in 300..399 && redirects < maxRedirects) {
                 val location = connection.getHeaderField("Location")
-                    ?: error("HTTP $code ohne Location für $url")
+                    ?: error("HTTP $code without Location for $url")
                 current = URL(current, location)
                 redirects++
                 continue
             }
-            if (code !in 200..299) error("HTTP $code beim Laden von $url")
+            if (code !in 200..299) error("HTTP $code while loading $url")
             return connection.inputStream.use { it.readBytes() }
         } finally {
             connection.disconnect()
@@ -1131,7 +1131,7 @@ fun downloadToFile(url: String, target: File, timeoutMs: Int = 60000): File {
     val bytes = downloadBytes(url, timeoutMs)
     target.parentFile?.mkdirs()
     target.writeBytes(bytes)
-    log("heruntergeladen: $url -> ${target.path} (${bytes.size} Bytes)")
+    log("downloaded: $url -> ${target.path} (${bytes.size} bytes)")
     return target
 }
 
@@ -1139,7 +1139,7 @@ fun downloadToFile(url: String, target: File, timeoutMs: Int = 60000): File {
 fun downloadToAsset(url: String, assetPath: String, timeoutMs: Int = 60000): ByteArray {
     val bytes = downloadBytes(url, timeoutMs)
     writeAsset(assetPath, bytes)
-    log("heruntergeladen in APK: $url -> $assetPath (${bytes.size} Bytes)")
+    log("downloaded into APK: $url -> $assetPath (${bytes.size} bytes)")
     return bytes
 }
 
@@ -1147,14 +1147,14 @@ fun downloadToAsset(url: String, assetPath: String, timeoutMs: Int = 60000): Byt
 fun downloadToResource(url: String, resourcePath: String, timeoutMs: Int = 60000): ByteArray {
     val bytes = downloadBytes(url, timeoutMs)
     resourceFile(resourcePath, false).writeBytes(bytes)
-    log("heruntergeladen in Ressource: $url -> $resourcePath (${bytes.size} Bytes)")
+    log("downloaded into resource: $url -> $resourcePath (${bytes.size} bytes)")
     return bytes
 }
 
 /** Schreibt Binärdaten in die Assets der APK. */
 fun writeAsset(assetPath: String, bytes: ByteArray) {
     resourceFile(assetPath, false).writeBytes(bytes)
-    log("Asset geschrieben: $assetPath (${bytes.size} Bytes)")
+    log("asset written: $assetPath (${bytes.size} bytes)")
 }
 
 /** Liest Binärdaten aus den Assets der APK, oder null wenn nicht vorhanden. */
@@ -1173,7 +1173,7 @@ fun loadBundledApkBytes(bundle: BundledApk): ByteArray? {
     val bytes: ByteArray? = when {
         bundle.download -> {
             val url = bundle.resolvedUrl()
-            require(url.isNotBlank()) { "${bundle.name}: download=true braucht url oder urlTemplate" }
+            require(url.isNotBlank()) { "${bundle.name}: download=true requires url or urlTemplate" }
             log("lade ${bundle.name} ${bundle.version} von $url")
             downloadBytes(url, bundle.timeoutMs)
         }
@@ -1182,7 +1182,7 @@ fun loadBundledApkBytes(bundle: BundledApk): ByteArray? {
             val path = if (bundle.resourcePath.startsWith("/")) bundle.resourcePath else "/${bundle.resourcePath}"
             val stream = loader.getResourceAsStream(path)
             if (stream == null && bundle.optional) {
-                log("optionale Ressource fehlt: $path")
+                log("optional resource missing: $path")
                 null
             } else {
                 requireNotNull(stream) { "Bundled resource fehlt: $path" }
@@ -1236,7 +1236,7 @@ fun embedBundledApk(
     resourceFile(propertiesAsset, false).writeText(
         properties.entries.joinToString("\n") { "${it.key}=${it.value}" } + "\n",
     )
-    log("gebündelt: ${bundle.name} ${bundle.version} -> ${bundle.assetPath} (${bytes.size} Bytes)")
+    log("bundled: ${bundle.name} ${bundle.version} -> ${bundle.assetPath} (${bytes.size} bytes)")
     return true
 }
 
@@ -1257,7 +1257,7 @@ fun bundleAppPatch(
     if (extendExtension) extendWith("extensions/extension.mpe")
     execute {
         val embedded = embedBundledApk(bundle, propertiesAsset)
-        if (!embedded && !bundle.optional) error("${bundle.name} konnte nicht eingebettet werden")
+        if (!embedded && !bundle.optional) error("${bundle.name} could not be embedded")
     }
 }
 
@@ -1308,8 +1308,8 @@ fun addGmsCorePatch(
             installOnStart = installOnStart,
         )
         val embedded = embedBundledApk(effective, propertiesAsset)
-        if (!embedded && !bundle.optional) error("${bundle.name} konnte nicht eingebettet werden")
-        log("GmsCore-Pakete: ${gmsPackageNames.joinToString()}")
+        if (!embedded && !bundle.optional) error("${bundle.name} could not be embedded")
+        log("GmsCore packages: ${gmsPackageNames.joinToString()}")
         extraAssets.forEach { (path, bytes) -> writeAsset(path, bytes) }
         if (patchAvailability) {
             patchGmsCoreAvailability(availabilityFingerprints, successCode, availabilityRequired)
@@ -1366,7 +1366,7 @@ private fun forEachMatchingMethod(
     var count = 0
     fingerprints.forEach { fingerprint ->
         val matches = fingerprint.matchAllOrNull().orEmpty()
-        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        if (matches.isEmpty() && required) error("Fingerprint not found: $fingerprint")
         matches.forEach { match ->
             action(match.method)
             count++
@@ -1398,7 +1398,7 @@ fun addCustomHook(
     required: Boolean = true,
 ) {
     val matches = fingerprint.matchAllOrNull().orEmpty()
-    if (matches.isEmpty() && required) error("Hook-Fingerprint nicht gefunden: $fingerprint")
+    if (matches.isEmpty() && required) error("Hook fingerprint not found: $fingerprint")
     matches.forEach { match ->
         runBefore(fingerprint, javaClass, javaMethod)
     }
@@ -1481,7 +1481,7 @@ fun removeGoogleLogin(
         else -> "const/4 v0, 0x0\nreturn-object v0"
     }
     method.addInstructions(0, smali)
-    log("Google-Login entfernt: ${method.name}")
+    log("Google login removed: ${method.name}")
 }
 
 /** Google-Login durch eine Java-Methode (z.B. MicroG-Login) ersetzen. */
@@ -1494,14 +1494,14 @@ fun replaceGoogleLoginWithGms(
     var count = 0
     fingerprints.forEach { fingerprint ->
         val matches = fingerprint.matchAllOrNull().orEmpty()
-        if (matches.isEmpty() && required) error("Login-Fingerprint nicht gefunden: $fingerprint")
+        if (matches.isEmpty() && required) error("Login fingerprint not found: $fingerprint")
         matches.forEach { _ ->
             replaceWithJava(fingerprint, javaClass, javaMethod)
             count++
         }
         fingerprint.clearMatch()
     }
-    log("Google-Login durch GMS ersetzt: $count")
+    log("Google login replaced with GMS: $count")
     return count
 }
 
@@ -1585,7 +1585,7 @@ fun patchFingerprintsRunBefore(
     var count = 0
     fingerprints.forEach { fingerprint ->
         val matches = fingerprint.matchAllOrNull().orEmpty()
-        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        if (matches.isEmpty() && required) error("Fingerprint not found: $fingerprint")
         matches.forEach { _ ->
             runBefore(fingerprint, javaClass, javaMethod)
             count++
@@ -1604,7 +1604,7 @@ fun patchFingerprintsReplaceWithJava(
     var count = 0
     fingerprints.forEach { fingerprint ->
         val matches = fingerprint.matchAllOrNull().orEmpty()
-        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        if (matches.isEmpty() && required) error("Fingerprint not found: $fingerprint")
         matches.forEach { _ ->
             replaceWithJava(fingerprint, javaClass, javaMethod)
             count++
@@ -1623,7 +1623,7 @@ fun patchFingerprintsChangeResult(
     var count = 0
     fingerprints.forEach { fingerprint ->
         val matches = fingerprint.matchAllOrNull().orEmpty()
-        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        if (matches.isEmpty() && required) error("Fingerprint not found: $fingerprint")
         matches.forEach { _ ->
             changeResult(fingerprint, javaClass, javaMethod)
             count++
@@ -1642,7 +1642,7 @@ fun patchFingerprintsReplaceString(
     var count = 0
     fingerprints.forEach { fingerprint ->
         val matches = fingerprint.matchAllOrNull().orEmpty()
-        if (matches.isEmpty() && required) error("Fingerprint nicht gefunden: $fingerprint")
+        if (matches.isEmpty() && required) error("Fingerprint not found: $fingerprint")
         matches.forEach { _ ->
             replaceString(oldText, newText, fingerprint)
             count++
@@ -2606,10 +2606,10 @@ fun enableGmscorePatch(
         if (bundle != null) {
             val embedded = bundleGmsCoreApk(effective, bundle.assetPath)
             if (!embedded && !bundle.optional) {
-                error("${bundle.name} konnte nicht eingebettet werden")
+                error("${bundle.name} could not be embedded")
             }
         } else {
-            log("Kein GmsCore-Bundle angegeben: Extension prüft installiertes GmsCore oder öffnet die Downloadseite")
+            log("No GmsCore bundle provided: extension checks installed GmsCore or opens the download page")
         }
         writeBundledProperties(effective, args.propertiesAsset)
         args.extraAssets.forEach { (path, bytes) -> writeAsset(path, bytes) }
@@ -2707,8 +2707,8 @@ fun enableGmscorePatch(
                 "hook" -> patchFingerprintsRunBefore(
                     args.googleLoginFingerprints, args.googleLoginJavaClass, args.googleLoginJavaMethod, args.checksRequired
                 )
-                "none" -> log("Google-Login nicht gepatcht (Action none)")
-                else -> error("Unbekannte googleLoginAction: ${args.googleLoginAction}")
+                "none" -> log("Google login not patched (action none)")
+                else -> error("Unknown googleLoginAction: ${args.googleLoginAction}")
             }
         }
         if (args.googleAccountCheckFingerprints.isNotEmpty()) {
