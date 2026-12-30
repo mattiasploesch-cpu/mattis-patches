@@ -916,7 +916,7 @@ open class BundledApk(
             .replace("{pversion}", version.split(".").asReversed()[0].plus(releaseIteration))
             .replace("{name}", name)
             .replace("{user}", if (isUserAPK) "-user" else "")
-            .replace("{signed]", if (signed) "-signed" else "")
+            .replace("{signed}", if (signed) "-signed" else "")
     }
 
     fun copy(
